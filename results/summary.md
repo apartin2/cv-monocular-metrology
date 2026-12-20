@@ -1,11 +1,12 @@
-# Monocular Metrology Benchmark Summary
+# Hardened Monocular Metrology Benchmark Summary (v2)
 
-- **Ablation clips:** 58 / 60 clips (1,500 frames; 5 blurred + 3 occluded per clip)
-- **Frame quality gate:** precision = 1.000, recall = 1.000
+- **Ablation clips:** 60 / 60 clips (1,500 frames; JPEG + optical softening + mild/heavy blur + heavy/grazing/tee-only occlusion + ±2° tilt noise)
+- **Frame quality gate:** PR-AUC = 0.922, ROC-AUC = 0.896 | Operating point P = 0.841, R = 0.865, F1 = 0.853
+- **2×2 Confusion Matrix:** TP = 830, FP = 157, FN = 130, TN = 383
 
 | Method | MAE (in) | MAE (mm) | RMSE (in) | P95 Abs Err (in) | Signed Bias (in) | p50 ms/frame |
 |---|---:|---:|---:|---:|---:|---:|
-| Naive Single-Frame Integer BBox | 0.209 | 5.30 | 0.461 | 1.275 | -0.192 | 1.1 |
-| Single-Frame Coarse-to-Fine Sub-Pixel (+ Angle) | 0.053 | 1.34 | 0.161 | 0.196 | +0.050 | 7.5 |
-| Multi-Frame Gated C2F (Uncorrected Angle) | 0.069 | 1.75 | 0.085 | 0.162 | -0.069 | 5.8 |
-| Multi-Frame Gated C2F (+ Elevation Fix) | 0.005 | 0.12 | 0.006 | 0.015 | +0.004 | 5.8 |
+| Naive Single-Frame Integer BBox | 0.109 | 2.76 | 0.141 | 0.269 | -0.104 | 1.2 |
+| Single-Frame C2F Sub-Pixel (Ungated, ±2° Tilt) | 0.153 | 3.88 | 0.344 | 0.841 | +0.025 | 8.0 |
+| Multi-Frame Gated C2F (No Angle Fix) | 0.056 | 1.43 | 0.073 | 0.147 | -0.045 | 7.1 |
+| Multi-Frame Gated C2F (+ Noisy ±2° Angle Fix) | 0.026 | 0.67 | 0.036 | 0.072 | +0.024 | 7.1 |

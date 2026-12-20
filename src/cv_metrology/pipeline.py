@@ -1,4 +1,4 @@
-"""Multi-stage coarse-to-fine monocular metrology pipeline and naive baseline."""
+"""Multi-stage coarse-to-fine monocular metrology pipeline with continuous quality scoring."""
 
 from __future__ import annotations
 
@@ -17,8 +17,10 @@ class PipelineConfig(BaseModel):
 
     upscale_factor: int = Field(default=4, ge=1, le=8)
     min_ball_diam_px: float = Field(default=10.0, ge=4.0)
-    min_circularity: float = Field(default=0.76, ge=0.3, le=1.0)
-    min_sharpness_laplacian: float = Field(default=200.0, ge=0.0)
+    min_circularity: float = Field(default=0.72, ge=0.3, le=1.0)
+    min_sharpness_laplacian: float = Field(default=95.0, ge=0.0)
+    min_tee_snr: float = Field(default=22.0, ge=0.0)
+    min_quality_score: float = Field(default=0.56, ge=0.0, le=1.0)
     elevation_deg: float = Field(default=0.0, ge=0.0, lt=80.0)
     mad_outlier_z: float = Field(default=3.0, ge=1.5)
     n_bootstrap: int = Field(default=1000, ge=100)
@@ -33,6 +35,8 @@ class FrameMeasurement(BaseModel):
     reject_reason: Optional[str] = None
     sharpness_score: float = 0.0
     circularity: float = 0.0
+    tee_snr: float = 0.0
+    quality_score: float = 0.0
     ball_cx_px: Optional[float] = None
     ball_cy_px: Optional[float] = None
     ball_diam_px: Optional[float] = None
@@ -68,9 +72,13 @@ def _find_ball_candidate(
 
     Returns ((x, y, w, h), circularity) or (None, 0.0).
     """
+    h_img, w_img = image_bgr.shape[:2]
     hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
-    # White golf ball: low saturation, high value
-    mask = cv2.inRange(hsv, np.array([0, 0, 142], dtype=np.uint8), np.array([180, 68, 255], dtype=np.uint8))
+    mask = cv2.inRange(
+        hsv,
+        np.array([0, 0, 138], dtype=np.uint8),
+        np.array([180, 74, 255], dtype=np.uint8),
+    )
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
@@ -78,7 +86,7 @@ def _find_ball_candidate(
     best_bbox: Optional[tuple[int, int, int, int]] = None
     best_score = -1.0
     best_circ = 0.0
-    min_area = np.pi * (min_diam_px / 2.0) ** 2 * 0.65
+    min_area = np.pi * (min_diam_px / 2.0) ** 2 * 0.60
 
     for cnt in contours:
         area = cv2.contourArea(cnt)
@@ -90,7 +98,11 @@ def _find_ball_candidate(
         circ = float(4.0 * np.pi * area / (perim * perim))
         x, y, w, h = cv2.boundingRect(cnt)
         aspect = min(w, h) / max(1.0, max(w, h))
-        score = area * (circ**2) * aspect
+        # Soft spatial prior favoring central broadcast tee-box framing over edge distractors
+        cx_norm = abs((x + w / 2.0) / float(w_img) - 0.5)
+        cy_norm = abs((y + h / 2.0) / float(h_img) - 0.45)
+        center_prior = float(np.exp(-2.8 * (cx_norm**2 + cy_norm**2)))
+        score = area * (circ**2) * aspect * (0.4 + 0.6 * center_prior)
         if score > best_score:
             best_score = score
             best_bbox = (int(x), int(y), int(w), int(h))
@@ -114,15 +126,28 @@ def _roi_sharpness(roi_bgr: np.ndarray) -> float:
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
+def _compute_quality_score(sharpness: float, circularity: float, tee_snr: float) -> float:
+    """
+    Smooth composite [0, 1] quality score for PR curve and threshold tuning.
+
+    Uses a geometric mean so degradation in sharpness, ball circularity, OR tee continuity
+    pulls the overall score down smoothly.
+    """
+    s_sharp = float(np.clip((sharpness - 35.0) / 240.0, 0.0, 1.0))
+    s_circ = float(np.clip((circularity - 0.55) / 0.34, 0.0, 1.0))
+    s_tee = float(np.clip((tee_snr - 12.0) / 72.0, 0.0, 1.0))
+    return float((s_sharp * s_circ * s_tee) ** (1.0 / 3.0))
+
+
 def _measure_subpixel_in_roi(
     image_bgr: np.ndarray,
     bbox: tuple[int, int, int, int],
     upscale: int = 4,
-) -> tuple[float, float, float, float]:
+) -> tuple[float, float, float, float, float]:
     """
-    Stage 3: Sub-pixel ball rim circle fit + HSV wood-vs-turf tee base localization.
+    Stage 3: Sub-pixel ball rim circle fit + wood-vs-turf tee base localization + tee continuity SNR.
 
-    Returns (ball_cx_px, ball_cy_px, ball_diam_px, exposed_tee_px) in original frame coords.
+    Returns (ball_cx_px, ball_cy_px, ball_diam_px, exposed_tee_px, tee_snr).
     """
     h_img, w_img = image_bgr.shape[:2]
     bx, by, bw, bh = bbox
@@ -146,23 +171,17 @@ def _measure_subpixel_in_roi(
     uh, uw = roi_up.shape[:2]
     u_float = float(upscale)
 
-    # Rough ball center inside upsampled ROI from coarse bbox
     c0_x = (bx + bw / 2.0 - rx0) * u_float
     c0_y = (by + bh / 2.0 - ry0) * u_float
     r0 = (est_d / 2.0) * u_float
 
-    # Greenness / whiteness contrast channel: bright white ball vs green turf background
     b_ch = roi_up[:, :, 0].astype(np.float32)
     g_ch = roi_up[:, :, 1].astype(np.float32)
     r_ch = roi_up[:, :, 2].astype(np.float32)
-    ball_signal = 0.5 * (b_ch + r_ch) - 0.15 * g_ch + 0.5 * (r_ch - np.maximum(0.0, g_ch - r_ch))
-    # Simpler clean contrast: luminance minus excess green
-    lum = (0.114 * b_ch + 0.587 * g_ch + 0.299 * r_ch)
+    lum = 0.114 * b_ch + 0.587 * g_ch + 0.299 * r_ch
     excess_g = g_ch - 0.5 * (r_ch + b_ch)
     white_score = lum - 1.2 * np.maximum(0.0, excess_g)
 
-    # Sample 60 radial rays avoiding the bottom arc (55°..125° where +y points down)
-    # where the wooden tee attaches to the ball rim.
     edge_xs: list[float] = []
     edge_ys: list[float] = []
     r_min = max(2.0, r0 * 0.55)
@@ -181,18 +200,16 @@ def _measure_subpixel_in_roi(
         ix = np.round(pxs).astype(np.int32)
         iy = np.round(pys).astype(np.int32)
         prof = white_score[iy, ix]
-        # Peak negative gradient along outward ray locates the bright-ball -> green-turf edge
         grad = np.diff(prof)
         if len(grad) < 3:
             continue
         g_idx = int(np.argmin(grad))
         if grad[g_idx] >= -1.5:
             continue
-        # Sub-step parabolic interpolation around steepest negative gradient
         offset = 0.0
         if 0 < g_idx < len(grad) - 1:
             y_m, y_0, y_p = float(grad[g_idx - 1]), float(grad[g_idx]), float(grad[g_idx + 1])
-            denom = (y_m - 2.0 * y_0 + y_p)
+            denom = y_m - 2.0 * y_0 + y_p
             if abs(denom) > 1e-6:
                 offset = float(np.clip(0.5 * (y_m - y_p) / denom, -0.5, 0.5))
         r_edge = float(rs[g_idx] + (rs[1] - rs[0]) * (0.5 + offset))
@@ -203,7 +220,6 @@ def _measure_subpixel_in_roi(
         ex = np.asarray(edge_xs, dtype=np.float64)
         ey = np.asarray(edge_ys, dtype=np.float64)
         cx_u, cy_u, r_u = _fit_circle_kasa(ex, ey)
-        # Single robust MAD trim + refit
         dists = np.sqrt((ex - cx_u) ** 2 + (ey - cy_u) ** 2)
         resid = np.abs(dists - r_u)
         med_r = float(np.median(resid))
@@ -215,52 +231,72 @@ def _measure_subpixel_in_roi(
 
     ball_bottom_u = cy_u + r_u
 
-    # Tee-to-turf sub-pixel transition directly beneath ball bottom
-    # Wooden tee has strong warm redness (R - G > 0), whereas turf has strong greenness (G - R > 0).
+    # Tee-to-turf sub-pixel transition & continuity check directly beneath ball bottom
     strip_half_w = max(2, int(round(r_u * 0.14)))
     sx0 = max(0, int(round(cx_u)) - strip_half_w)
     sx1 = min(uw, int(round(cx_u)) + strip_half_w + 1)
     y_start = max(0, int(round(ball_bottom_u + 0.08 * r_u)))
     y_end = min(uh - 1, int(round(ball_bottom_u + 4.2 * r_u)))
 
+    tee_snr = 0.0
     if y_end - y_start < 4 or sx1 <= sx0:
         exposed_px = 0.0
     else:
         warm_strip = (r_ch[y_start:y_end, sx0:sx1] - g_ch[y_start:y_end, sx0:sx1]).mean(axis=1)
-        # Smooth lightly along vertical axis to suppress sensor noise
+        lum_strip = lum[y_start:y_end, sx0:sx1].mean(axis=1)
         warm_smooth = np.convolve(warm_strip, np.array([0.2, 0.6, 0.2], dtype=np.float32), mode="same")
         w_max = float(np.max(warm_smooth[: max(3, len(warm_smooth) // 2)]))
         w_min = float(np.median(warm_smooth[int(len(warm_smooth) * 0.78) :])) if len(warm_smooth) >= 12 else float(np.min(warm_smooth))
-        if w_max - w_min < 12.0:
+        raw_contrast = max(0.0, w_max - w_min)
+
+        if raw_contrast < 10.0:
             exposed_px = 0.0
+            tee_snr = 0.0
         else:
             midpoint = 0.5 * (w_max + w_min)
-            # Find first crossing from tee (above midpoint) to turf (below midpoint)
-            cross_idx = None
             peak_idx = int(np.argmax(warm_smooth[: max(3, len(warm_smooth) // 2)]))
+            cross_idx = None
             for idx in range(peak_idx, len(warm_smooth) - 1):
                 if warm_smooth[idx] >= midpoint and warm_smooth[idx + 1] < midpoint:
                     cross_idx = idx
                     break
             if cross_idx is None:
-                # Fallback to last row above midpoint
                 above = np.where(warm_smooth >= midpoint)[0]
                 turf_u = float(y_start + (above[-1] if len(above) > 0 else 0))
+                shaft_end = int(above[-1]) if len(above) > 0 else 0
             else:
                 v0 = float(warm_smooth[cross_idx])
                 v1 = float(warm_smooth[cross_idx + 1])
                 frac = (v0 - midpoint) / max(1e-6, v0 - v1)
                 turf_u = float(y_start + cross_idx + frac)
+                shaft_end = cross_idx
+
+            # Penalize tee-only occlusions (dark achromatic clubhead band vs green turf shadow,
+            # or a broken tee shaft with a second warm segment after crossing).
+            post_cross = warm_smooth[shaft_end + 1 : min(len(warm_smooth), shaft_end + int(round(1.6 * r_u)))]
+            has_second_tee_blob = bool(len(post_cross) >= 4 and np.max(post_cross) > w_min + 0.55 * raw_contrast)
+            roi_check = min(len(lum_strip), int(round(2.6 * r_u)))
+            neutral_dark_frac = (
+                float(np.mean((lum_strip[:roi_check] < 92.0) & (np.abs(warm_strip[:roi_check]) < 20.0)))
+                if roi_check >= 6
+                else 0.0
+            )
+            penalty = 1.0
+            if has_second_tee_blob:
+                penalty *= 0.28
+            if neutral_dark_frac > 0.16:
+                penalty *= 0.25
+            tee_snr = float(raw_contrast * penalty)
             exposed_px = max(0.0, (turf_u - ball_bottom_u) / u_float)
 
     ball_cx_orig = rx0 + cx_u / u_float
     ball_cy_orig = ry0 + cy_u / u_float
     ball_diam_orig = (2.0 * r_u) / u_float
-    return ball_cx_orig, ball_cy_orig, ball_diam_orig, exposed_px
+    return ball_cx_orig, ball_cy_orig, ball_diam_orig, exposed_px, tee_snr
 
 
 class MetrologyPipeline:
-    """4-stage coarse-to-fine monocular metrology pipeline with gating & temporal aggregation."""
+    """4-stage coarse-to-fine monocular metrology pipeline with continuous quality scoring."""
 
     def __init__(self, config: PipelineConfig | None = None) -> None:
         self.config = config or PipelineConfig()
@@ -273,45 +309,45 @@ class MetrologyPipeline:
                 frame_index=frame_index,
                 accepted=False,
                 reject_reason="no_ball_candidate",
+                quality_score=0.0,
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
             )
 
         bx, by, bw, bh = bbox
         h_img, w_img = image_bgr.shape[:2]
         pad = max(6, int(max(bw, bh) * 0.35))
-        roi_gate = image_bgr[max(0, by - pad) : min(h_img, by + bh + pad), max(0, bx - pad) : min(w_img, bx + bw + pad)]
+        roi_gate = image_bgr[
+            max(0, by - pad) : min(h_img, by + bh + pad),
+            max(0, bx - pad) : min(w_img, bx + bw + pad),
+        ]
         sharp = _roi_sharpness(roi_gate)
 
-        if circ < self.config.min_circularity:
-            return FrameMeasurement(
-                frame_index=frame_index,
-                accepted=False,
-                reject_reason="low_circularity_or_occluded",
-                sharpness_score=sharp,
-                circularity=circ,
-                latency_ms=(time.perf_counter() - t0) * 1000.0,
-            )
-
-        if sharp < self.config.min_sharpness_laplacian:
-            return FrameMeasurement(
-                frame_index=frame_index,
-                accepted=False,
-                reject_reason="motion_blur",
-                sharpness_score=sharp,
-                circularity=circ,
-                latency_ms=(time.perf_counter() - t0) * 1000.0,
-            )
-
-        cx, cy, diam_px, exposed_px = _measure_subpixel_in_roi(
+        cx, cy, diam_px, exposed_px, tee_snr = _measure_subpixel_in_roi(
             image_bgr, bbox, upscale=self.config.upscale_factor
         )
+        q_score = _compute_quality_score(sharp, circ, tee_snr)
+
+        reject_reason: Optional[str] = None
         if diam_px < self.config.min_ball_diam_px:
+            reject_reason = "ball_too_small"
+        elif circ < self.config.min_circularity:
+            reject_reason = "low_circularity_or_occluded"
+        elif sharp < self.config.min_sharpness_laplacian:
+            reject_reason = "motion_blur"
+        elif tee_snr < self.config.min_tee_snr:
+            reject_reason = "tee_occluded"
+        elif q_score < self.config.min_quality_score:
+            reject_reason = "low_quality_score"
+
+        if reject_reason is not None:
             return FrameMeasurement(
                 frame_index=frame_index,
                 accepted=False,
-                reject_reason="ball_too_small",
+                reject_reason=reject_reason,
                 sharpness_score=sharp,
                 circularity=circ,
+                tee_snr=tee_snr,
+                quality_score=q_score,
                 ball_diam_px=diam_px,
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
             )
@@ -327,6 +363,8 @@ class MetrologyPipeline:
             accepted=True,
             sharpness_score=sharp,
             circularity=circ,
+            tee_snr=tee_snr,
+            quality_score=q_score,
             ball_cx_px=cx,
             ball_cy_px=cy,
             ball_diam_px=diam_px,
@@ -370,7 +408,6 @@ class MetrologyPipeline:
             boot_meds = np.median(clean_vals[boot_idx], axis=1)
             ci_lo, ci_hi = float(np.percentile(boot_meds, 2.5)), float(np.percentile(boot_meds, 97.5))
         else:
-            # Single-frame analytical uncertainty fallback
             m0 = accepted[0]
             est0 = estimate_height_from_reference(
                 exposed_px=float(m0.exposed_tee_px or 0.0),
@@ -409,11 +446,9 @@ class NaiveSingleStageEstimator:
                 latency_ms=(time.perf_counter() - t0) * 1000.0,
             )
         bx, by, bw, bh = bbox
-        # Integer bounding box approximation for ball diameter & bottom
         diam_px = float(bh)
         ball_bottom_y = by + bh
 
-        # Crude integer mask for warm wooden pixels below ball bbox
         h_img, w_img = image_bgr.shape[:2]
         sx0 = max(0, bx)
         sx1 = min(w_img, bx + bw)
@@ -430,7 +465,7 @@ class NaiveSingleStageEstimator:
         est = estimate_height_from_reference(
             exposed_px=exposed_px,
             ref_diam_px=max(1.0, diam_px),
-            elevation_deg=0.0,  # Intentionally uncorrected
+            elevation_deg=0.0,
             sigma_exposed_px=1.0,
             sigma_ref_px=1.0,
         )

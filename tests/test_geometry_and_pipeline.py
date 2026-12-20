@@ -1,10 +1,11 @@
-"""Unit tests for pinhole camera geometry, error propagation, frame gating, and sub-pixel metrology."""
+"""Unit tests for pinhole camera geometry, error propagation, frame gating PR, and sub-pixel metrology."""
 
 from __future__ import annotations
 
 import math
 
 import numpy as np
+from sklearn.metrics import average_precision_score, roc_auc_score
 
 from cv_metrology.geometry import (
     GOLF_BALL_DIAMETER_IN,
@@ -41,7 +42,7 @@ def test_uncertainty_decreases_monotonically_with_zoom() -> None:
     assert all(a > b for a, b in zip(sigmas, sigmas[1:]))
 
 
-def test_coarse_to_fine_subpixel_accuracy_on_clean_clip() -> None:
+def test_coarse_to_fine_subpixel_accuracy_under_realistic_noise() -> None:
     clip = generate_clip(
         true_tee_height_in=1.65,
         ball_diam_px=38.0,
@@ -51,36 +52,36 @@ def test_coarse_to_fine_subpixel_accuracy_on_clean_clip() -> None:
         n_blur=0,
         n_occluded=0,
         jitter_px=0.5,
+        realistic_mode=True,
         seed=7,
     )
     pipe = MetrologyPipeline(PipelineConfig(elevation_deg=14.0))
     res = pipe.measure_clip([f.image_bgr for f in clip.frames])
 
-    assert res.accepted_frames >= 16
+    assert res.accepted_frames >= 12
     assert res.height_in is not None
     err_in = abs(res.height_in - clip.true_tee_height_in)
     assert err_in < 0.12, f"Expected MAE < 0.12 in, got {err_in:.4f} in (pred={res.height_in:.4f})"
 
 
-def test_quality_gate_rejects_blur_and_occlusion_frames() -> None:
+def test_quality_score_separates_clean_vs_hardened_degradations() -> None:
     clip = generate_clip(
         true_tee_height_in=1.80,
         ball_diam_px=34.0,
         elevation_deg=8.0,
-        n_frames=25,
-        n_blur=6,
-        n_occluded=4,
+        n_frames=40,
+        n_blur=10,
+        n_occluded=8,
+        realistic_mode=True,
         seed=123,
     )
     pipe = MetrologyPipeline(PipelineConfig(elevation_deg=8.0))
     res = pipe.measure_clip([f.image_bgr for f in clip.frames])
 
-    # Verify high precision on accepted frames (very few bad frames slip through)
-    bad_accepted = 0
-    for f, m in zip(clip.frames, res.frame_results):
-        if m.accepted and (not f.is_clean):
-            bad_accepted += 1
-    assert bad_accepted <= 1, f"Gate let {bad_accepted} blurred/occluded frames through"
+    y_clean = np.asarray([1 if f.is_clean else 0 for f in clip.frames], dtype=np.int64)
+    q_scores = np.asarray([m.quality_score for m in res.frame_results], dtype=np.float64)
+    assert roc_auc_score(y_clean, q_scores) > 0.85
+    assert average_precision_score(y_clean, q_scores) > 0.85
     assert res.height_in is not None
     assert abs(res.height_in - clip.true_tee_height_in) < 0.15
 
@@ -93,6 +94,7 @@ def test_naive_baseline_runs_and_pipeline_beats_it_on_elevated_mixed_clip() -> N
         n_frames=20,
         n_blur=4,
         n_occluded=3,
+        realistic_mode=True,
         seed=99,
     )
     naive = NaiveSingleStageEstimator().measure_frame(clip.frames[0].image_bgr)
