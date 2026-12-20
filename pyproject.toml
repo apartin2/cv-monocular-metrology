@@ -25,6 +25,10 @@ dependencies = [
 dev = [
     "pytest>=8.0",
 ]
+foundation = [
+    "fastembed>=0.3",
+    "onnxruntime>=1.18",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

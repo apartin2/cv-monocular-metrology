@@ -92,17 +92,40 @@ Under realistic JPEG compression and optical softening, multi-frame P95 error cr
 
 ---
 
+## Part 4 — Foundation Vision (`CLIP ViT-B/32`), Distillation & ROI Noise Resilience (`v4`)
+
+`src/cv_metrology/foundation.py` runs real **ONNX `CLIP ViT-B/32`** (`Qdrant/clip-ViT-B-32-vision` + `Qdrant/clip-ViT-B-32-text` via `fastembed`) on CPU to benchmark foundation models as **offline zero-shot teachers and coarse ROI proposers** rather than direct pixel measurers:
+
+| Model | Macro-F1 | 10-Bin ECE | p50 ms | p95 ms |
+|---|---:|---:|---:|---:|
+| CLIP ViT-B/32 Zero-Shot (Raw `τ=0.05`) | 1.000 | 0.440 | 44.42 | 54.62 |
+| CLIP ViT-B/32 Zero-Shot (Temp-Scaled) | 1.000 | 0.022 | 44.42 | 54.62 |
+| **Distilled Student (CLIP Pseudo-Labels, 0 Human Labels)** | **1.000** | **0.002** | **1.46** | **2.16** |
+| Supervised Student (120 Human Labels) | 1.000 | 0.001 | 1.38 | 2.01 |
+
+* **Prompt phrasing swing:** Verbose descriptive prompts collapsed `wide_pre` into `sky_tracer` (**`0.667` accuracy / `0.556` F1**), while concise natural prompts hit `1.000` on these 3 visually distinct camera classes (`1.000` is the synthetic separability ceiling—real broadcast crowds/overlays will score lower).
+* **Calibration trap:** Even at 100% accuracy, raw `CLIP` softmax confidence carried **`ECE = 0.440`**; single-parameter temperature scaling cut it `20×` to **`0.022`**.
+* **Distillation speedup:** Using high-confidence `CLIP` pseudo-labels (`78/120` frames kept at `conf >= 0.42`, purity `1.000`), the 44-dim compact CPU student matched accuracy at **`30×` lower latency (`1.46 ms` vs `44.42 ms` — `0.04` vs `1.23` CPU-hours per 100k frames)**.
+* **Coarse-box noise resilience:** At `σ = 2–3 px` box jitter, direct coarse-box height error jumps to **`4.12–6.37 mm`** (`P95 = 10.1–14.0 mm`), while handing the *exact same noisy box* to Stage 3 sub-pixel localization holds MAE at **`0.58–0.83 mm`** (**`7×` lower error**).
+
+![CLIP Zero-Shot vs Distilled Student](figures/08_clip_triage_and_distillation.png)
+
+![Coarse Box Noise vs Stage 3 Sub-Pixel Refinement](figures/09_foundation_noise_vs_subpixel_refinement.png)
+
+---
+
 ## Reproducing Locally
 
 ```bash
-# 1. Create environment and install package + dev tools
+# 1. Create environment and install package + dev tools (+ optional foundation extra)
 uv venv .venv --python 3.12
-uv pip install -e ".[dev]"
+uv pip install -e ".[dev,foundation]"
 
-# 2. Run unit tests (pinhole math, PR/ROC gate separation, video cuts/Kalman/flow)
+# 2. Run offline unit tests (pinhole math, PR/ROC gate, video cuts/Kalman/flow, distillation)
 pytest -v
 
-# 3. Run frame-level and uncut video benchmarks and regenerate results/ + figures/
+# 3. Run benchmarks and regenerate results/ + figures/
 python scripts/run_metrology_benchmark.py
 python scripts/run_video_benchmark.py
+python scripts/run_foundation_benchmark.py
 ```

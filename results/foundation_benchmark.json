@@ -1,0 +1,106 @@
+{
+  "clip_models": {
+    "vision": "Qdrant/clip-ViT-B-32-vision",
+    "text": "Qdrant/clip-ViT-B-32-text",
+    "fitted_temperature": 0.05000470140790048,
+    "verbose_prompt_accuracy": 0.6666666666666666,
+    "verbose_prompt_macro_f1": 0.5555555555555555
+  },
+  "pseudo_label_stats": {
+    "conf_threshold": 0.42,
+    "kept_frames": 78,
+    "total_pool_frames": 120,
+    "acceptance_rate": 0.65,
+    "purity": 1.0
+  },
+  "triage_models": [
+    {
+      "model": "CLIP ViT-B/32 Zero-Shot (Raw \u03c4=0.05)",
+      "short_label": "CLIP Zero-Shot\n(Raw)",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "ece_10bin": 0.4403615871641211,
+      "p50_latency_ms": 44.415000011213124,
+      "p95_latency_ms": 54.62016994133592
+    },
+    {
+      "model": "CLIP ViT-B/32 Zero-Shot (Temp-Scaled)",
+      "short_label": "CLIP Zero-Shot\n(Temp-Scaled)",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "ece_10bin": 0.021807094666110794,
+      "p50_latency_ms": 44.415000011213124,
+      "p95_latency_ms": 54.62016994133592
+    },
+    {
+      "model": "Distilled Student (CLIP Pseudo-Labels)",
+      "short_label": "Distilled Student\n(0 Human Labels)",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "ece_10bin": 0.0021480635224262468,
+      "p50_latency_ms": 1.4609999489039183,
+      "p95_latency_ms": 2.1580799948424088
+    },
+    {
+      "model": "Supervised Student (True Labels)",
+      "short_label": "Supervised Student\n(120 Labels)",
+      "accuracy": 1.0,
+      "macro_f1": 1.0,
+      "ece_10bin": 0.0013956464942646019,
+      "p50_latency_ms": 1.3769000070169568,
+      "p95_latency_ms": 2.0060800248757005
+    }
+  ],
+  "noise_vs_refinement": [
+    {
+      "box_noise_sigma_px": 0.0,
+      "direct_mae_mm": 2.1619743032867207e-14,
+      "direct_p95_mm": 4.8221426851569034e-14,
+      "refined_mae_mm": 0.7165646808383193,
+      "refined_p95_mm": 1.3963673290756151
+    },
+    {
+      "box_noise_sigma_px": 1.0,
+      "direct_mae_mm": 2.250953526699814,
+      "direct_p95_mm": 6.546751490989681,
+      "refined_mae_mm": 0.6482555804194656,
+      "refined_p95_mm": 1.27014488799249
+    },
+    {
+      "box_noise_sigma_px": 2.0,
+      "direct_mae_mm": 4.124487479066356,
+      "direct_p95_mm": 10.117679839889892,
+      "refined_mae_mm": 0.5837316546873873,
+      "refined_p95_mm": 1.3008020645761904
+    },
+    {
+      "box_noise_sigma_px": 3.0,
+      "direct_mae_mm": 6.374606642025159,
+      "direct_p95_mm": 13.992011053700141,
+      "refined_mae_mm": 0.8250669918057313,
+      "refined_p95_mm": 2.1120041271944223
+    },
+    {
+      "box_noise_sigma_px": 5.0,
+      "direct_mae_mm": 12.558709564637256,
+      "direct_p95_mm": 29.167715216008013,
+      "refined_mae_mm": 3.496610317343503,
+      "refined_p95_mm": 18.129732482457374
+    },
+    {
+      "box_noise_sigma_px": 8.0,
+      "direct_mae_mm": 20.35760086611623,
+      "direct_p95_mm": 60.2706108283711,
+      "refined_mae_mm": 9.047365236152359,
+      "refined_p95_mm": 39.477723605458756
+    }
+  ],
+  "economics_100k_frames": {
+    "n_frames": 100000,
+    "clip_cpu_hours": 1.2337500003114756,
+    "distilled_cpu_hours": 0.04058333191399773,
+    "speedup_factor": 30.400411748497636,
+    "vlm_api_est_usd_at_0003_per_frame": 300.0,
+    "note": "CLIP & Distilled CPU-hours computed from measured single-frame p50 CPU latency; VLM API cost is an illustrative $0.003/frame reference estimate."
+  }
+}
