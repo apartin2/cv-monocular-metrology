@@ -1,0 +1,96 @@
+{
+  "total_clips": 30,
+  "frames_per_clip": 120,
+  "total_frames": 3600,
+  "scene_cut_metrics": {
+    "tp": 60,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0
+  },
+  "address_window_metrics": {
+    "tp": 963,
+    "fp": 121,
+    "fn": 27,
+    "precision": 0.8883763837638377,
+    "recall": 0.9727272727272728,
+    "f1": 0.9286403085824495
+  },
+  "ablation": [
+    {
+      "method": "Untrimmed Random Frame (C2F Ungated)",
+      "short_label": "Untrimmed\nRandom Frame",
+      "valid_clips": 23,
+      "total_clips": 30,
+      "mae_in": 0.7264152503319342,
+      "mae_mm": 18.45094735843113,
+      "rmse_in": 1.125457300804006,
+      "p95_abs_err_in": 2.2272882744206446,
+      "signed_bias_in": -0.633753670772404,
+      "p50_frame_ms": 7.5
+    },
+    {
+      "method": "Frame-Gate Only (No Cuts / Flow / Tracker)",
+      "short_label": "Frame-Gate Only\n(All 120 Frames)",
+      "valid_clips": 30,
+      "total_clips": 30,
+      "mae_in": 0.02092239506501859,
+      "mae_mm": 0.5314288346514722,
+      "rmse_in": 0.026326242124310617,
+      "p95_abs_err_in": 0.04895051516502354,
+      "signed_bias_in": 0.020006158999777927,
+      "p50_frame_ms": 7.2
+    },
+    {
+      "method": "Full Video Pipeline (Cuts + Kalman + Flow + Gate)",
+      "short_label": "Full Video\nPipeline",
+      "valid_clips": 30,
+      "total_clips": 30,
+      "mae_in": 0.019211719577591598,
+      "mae_mm": 0.4879776772708266,
+      "rmse_in": 0.024380878472590798,
+      "p95_abs_err_in": 0.04681795540804476,
+      "signed_bias_in": 0.017344668786847258,
+      "p50_frame_ms": 8.687449910212308
+    }
+  ],
+  "temporal_horizon": [
+    {
+      "n_frames": 1,
+      "unbiased_mae_mm": 0.7823930234283424,
+      "realistic_bias_mae_mm": 1.7409826215006468
+    },
+    {
+      "n_frames": 3,
+      "unbiased_mae_mm": 0.8791415242404531,
+      "realistic_bias_mae_mm": 1.704612111239382
+    },
+    {
+      "n_frames": 5,
+      "unbiased_mae_mm": 0.8953388095303567,
+      "realistic_bias_mae_mm": 1.637852508044726
+    },
+    {
+      "n_frames": 10,
+      "unbiased_mae_mm": 0.8868614059463001,
+      "realistic_bias_mae_mm": 1.6125961761385303
+    },
+    {
+      "n_frames": 15,
+      "unbiased_mae_mm": 0.8942185858449254,
+      "realistic_bias_mae_mm": 1.7234876457524093
+    },
+    {
+      "n_frames": 25,
+      "unbiased_mae_mm": 0.8448698537015947,
+      "realistic_bias_mae_mm": 1.7201331033456921
+    },
+    {
+      "n_frames": 30,
+      "unbiased_mae_mm": 0.8617313427229802,
+      "realistic_bias_mae_mm": 1.704527325412866
+    }
+  ]
+}

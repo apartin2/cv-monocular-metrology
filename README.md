@@ -65,6 +65,33 @@ Under realistic JPEG compression and optical softening, multi-frame P95 error cr
 
 ---
 
+## Part 3 — Uncut Broadcast Video Tracking & Temporal Horizon (`v3`)
+
+`src/cv_metrology/video.py` extends the frame-level pipeline to **uncut 120-frame (4.0 s @ 30 fps) broadcast sequences** containing a wide pre-shot (`0–21`), hard cut (`22`), camera zoom/pan (`22–36`), golfer waggle with clubhead & white-glove distractors (`37–51`), pre-impact address window (`52–87`), impact launch (`88–103`), hard cut (`104`), and post-shot sky tracer (`104–119`):
+
+1. **HSV Bhattacharyya shot-boundary detection** splits the video into contiguous camera segments and selects the tee-box segment.
+2. **5-state constant-velocity Kalman filter** (`[cx, cy, vx, vy, diam]`) gates sudden white-glove distractor jumps (`max_jump_px = 18`) and triggers an impact stop when launch velocity spikes.
+3. **Farneback ROI optical flow** enforces stillness (`p75 flow ≤ 0.55 px/frame`) before accepting frames into the final MAD-filtered median.
+
+### Uncut Video Benchmark (`N = 30` clips × `120` frames = `3,600` frames)
+
+| Strategy | Valid Clips | MAE (in) | MAE (mm) | P95 Err (in) | p50 ms/frame |
+|---|---:|---:|---:|---:|---:|
+| Untrimmed Random Frame (C2F Ungated) | 23/30 | 0.726 | 18.45 | 2.227 | 7.5 |
+| Frame-Gate Only (All 120 Frames) | 30/30 | 0.021 | 0.53 | 0.049 | 7.2 |
+| **Full Video Pipeline (Cuts + Kalman + Flow + Gate)** | **30/30** | **0.019** | **0.49** | **0.047** | **8.7** |
+
+* **Clean Address Window Selection:** `Precision = 0.888`, `Recall = 0.973`, `F1 = 0.929` (`TP = 963`, `FP = 121`, `FN = 27`).
+* **Temporal Bias–Variance Horizon:** Even on clean stationary frames (`N = 1 → 30`), clip MAE flattens at **`~0.86 mm`** (exact tilt, `0.00"` grass) and **`~1.70 mm`** (`±2°` tilt noise, `0.06"` grass) instead of collapsing as `1/√N`—because frames from the *same* camera mount, lighting, and codec share correlated clip-level bias!
+
+![Broadcast Timeline Diagnostics](figures/05_broadcast_timeline_diagnostics.png)
+
+![Uncut Video Pipeline Ablation](figures/06_video_pipeline_ablation.png)
+
+![Temporal Bias-Variance Horizon](figures/07_temporal_bias_variance_floor.png)
+
+---
+
 ## Reproducing Locally
 
 ```bash
@@ -72,9 +99,10 @@ Under realistic JPEG compression and optical softening, multi-frame P95 error cr
 uv venv .venv --python 3.12
 uv pip install -e ".[dev]"
 
-# 2. Run unit tests (pinhole math, PR/ROC gate separation, realistic noise MAE)
+# 2. Run unit tests (pinhole math, PR/ROC gate separation, video cuts/Kalman/flow)
 pytest -v
 
-# 3. Run full hardened benchmark and regenerate results/ + figures/
+# 3. Run frame-level and uncut video benchmarks and regenerate results/ + figures/
 python scripts/run_metrology_benchmark.py
+python scripts/run_video_benchmark.py
 ```
