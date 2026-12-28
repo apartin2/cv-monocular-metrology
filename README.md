@@ -114,18 +114,59 @@ Under realistic JPEG compression and optical softening, multi-frame P95 error cr
 
 ---
 
+## Part 5 — Real Full-Body Golfer Stills, Swing-Phase Gating & Metrology-Safe Distortion Multiplier (`v5`)
+
+Close-up macro shots of a golf ball never happen on real tournament broadcasts. `src/cv_metrology/broadcast_stills.py` upgrades the pipeline to **8 real `3.2K–4K` full-body public-license golfer tee-shot stills** from Wikimedia Commons (including PGA TOUR winners **Mike Weir** at the 2008 U.S. Open and **Ernie Els**, plus 6 `3840×2555` full-body address/takeaway stills), where a `1.680"` golf ball spans **`~40–42 px` at `4K`**, **`~20–21 px` at `1080p`**, and **`~13–14 px` at `720p`** (`< 0.03%` of the frame).
+
+### 1. Three Real-World Broadcast Findings That Synthetic Close-Ups Miss
+
+1. **Full-frame color detectors collapse (`0/2` valid ball locks on `1080p`):** Across full-body stills, naive full-frame HSV locks onto white hats, white shirts, Ernie Els's white golf shoes, or `USGA` tee markers (`539–1,235 px` away from the tee). Anchoring a native `112×112` ROI off the golfer's kinematic stance eliminates 99% of distractors without downsampling the ball.
+2. **The Heel-Side 460cc Driver Occlusion Law (`8/8` exact phase triage, `160`-frame perturbed `F1 = 0.919`):** On all 5 heel-side static-address photos (`still_01..05`), the `460cc` driver head sits directly between the camera and the tee peg, occluding `100%` of the tee shaft and `55–70%` of the ball. On heel-side angles, static address is physically unmeasurable—the clean measurement window opens **`~200–450 ms` into the takeaway/backswing** (`still_06`, `still_07` Mike Weir) right after the clubhead clears the ball! Using Euclidean distance-transform inscribed-sphere ratios (`cv2.distanceTransform`) avoids the "white-tee lollipop" contour trap while separating unobstructed teed balls from clubhead crescents and post-impact empty turf (`still_08` Ernie Els).
+3. **Why Naive Classification Augmentation Breaks Physical Metrology (`40×` multiplier on `GTX 1660 Ti`):**
+   * Standard classification-style non-isotropic `RandomResizedCrop` aspect stretching (`48 → 1,920` patches) **degraded `1080p` accuracy by `2.3×`** (`5.39 mm → 12.41 mm`) because unequal X/Y scaling turns a spherical reference ball into an ellipse and corrupts vertical-to-horizontal height supervision.
+   * **Metrology-Safe Broadcast Distortion (`48 → 1,920` patches)**—propagating 5 sub-pixel landmarks analytically through homography tilt/roll warps, atmospheric heat-shimmer `cv2.remap` fields, `4K → 1080p → 720p` PSF pyramids, and `YUV 4:2:0` chroma subsampling—cut out-of-scene `1080p` error **`4.9×` vs. unaugmented seed (`5.39 → 1.11 mm`)**, **`11.2×` vs. naive aspect-stretch aug (`12.41 → 1.11 mm`)**, and **`18.7×` on painted/white/step tees vs. classical `R-G` OpenCV (`22.11 → 1.18 mm`)**!
+
+![Real Full-Body Stills Triage and Kinematic Phase Gate](figures/10_real_stills_kinematic_triage.png)
+
+### 2. Out-of-Scene Resolution & Augmentation Ablation (`N = 360` Unseen Course / U.S. Open Patches)
+
+Trained strictly on 6 real scenes (`still_01..05, 08`) on `NVIDIA GeForce GTX 1660 Ti` (`BroadcastKeypointUNet`, `125,109` params, `SpatialSoftArgmax2d`, `0.55 ms/patch` GPU / `11.6 ms/patch` CPU) and tested strictly out-of-scene on `still_06` and `still_07` (Torrey Pines) turf across 5 tee styles (`white_painted`, `natural_wood`, `two_tone_step`, `dark_matte`, `yellow_plastic`):
+
+| Pipeline / Training Regime | Train Crops | `4K` MAE (mm) | `1080p` MAE (mm) | `720p` MAE (mm) | `1080p` Wood (mm) | `1080p` Painted / White (mm) |
+|---|---:|---:|---:|---:|---:|---:|
+| Classical OpenCV C2F (`R - G` Wood) | 0 | 14.73 | 19.60 | 22.73 | 9.52 | 22.11 |
+| `BroadcastKeypointUNet` — Seed Only (`1×`) | 48 | 2.58 | 5.39 | 9.30 | 3.78 | 5.80 |
+| `BroadcastKeypointUNet` — Naive Aspect Aug (`40×`) | 1,920 | 8.13 | 12.41 | 19.18 | 11.75 | 12.57 |
+| **`BroadcastKeypointUNet` — Metrology-Safe (`40×`)** | **1,920** | **0.98** | **1.11** | **1.86** | **0.82** | **1.18** |
+
+![Out-of-Scene Broadcast Distortion Multiplier and Tee-Color Generalization](figures/11_distortion_multiplier_and_resolution_ablation.png)
+
+### 3. Zero-Synthetic-Pixel Holdout on Untouched Real Golfer Photographs
+
+Evaluated directly on the **completely unaltered real photographs** (never seen during training) across native `4K`, `1080p YUV 4:2:0`, and `720p YUV 4:2:0`:
+
+* **`still_07` — PGA TOUR Pro Mike Weir (2008 U.S. Open, white wooden TOUR tee, `true = 1.050" / 26.67 mm`):**
+  * `BroadcastKeypointUNet`: **`0.973"` (`1.96 mm` err)** at `4K` (`40 px` ball), **`0.944"` (`2.69 mm` err)** at `1080p` (`20 px` ball), **`0.998"` (`1.33 mm` err)** at `720p` (`13.3 px` ball) — vs. Classical `R-G` OpenCV `0.000"` (`26.67 mm` miss across all tiers).
+* **`still_06` — Full-Body Takeaway Still (blue/orange two-tone castle step tee, `true = 1.660" / 42.16 mm`):**
+  * `BroadcastKeypointUNet`: **`1.641"` (`0.47 mm` err)** at `4K` (`42 px` ball), **`1.467"` (`4.90 mm` err)** at `1080p` (`21 px` ball), **`1.544"` (`2.95 mm` err)** at `720p` (`14 px` ball) — vs. Classical `R-G` OpenCV `0.421"` (`31.46 mm` err at `4K`, `42.16 mm` miss at `1080p/720p`).
+
+![Zero-Synthetic-Pixel Holdout Test on Untouched Real Golfer Photos](figures/12_real_tour_holdout_overlays.png)
+
+---
+
 ## Reproducing Locally
 
 ```bash
-# 1. Create environment and install package + dev tools (+ optional foundation extra)
+# 1. Create environment and install package + dev tools (+ optional foundation / broadcast PyTorch extras)
 uv venv .venv --python 3.12
-uv pip install -e ".[dev,foundation]"
+uv pip install -e ".[dev,foundation,broadcast]"
 
-# 2. Run offline unit tests (pinhole math, PR/ROC gate, video cuts/Kalman/flow, distillation)
+# 2. Run offline unit tests (pinhole math, PR/ROC gate, video cuts/Kalman/flow, distillation, broadcast stills)
 pytest -v
 
 # 3. Run benchmarks and regenerate results/ + figures/
 python scripts/run_metrology_benchmark.py
 python scripts/run_video_benchmark.py
 python scripts/run_foundation_benchmark.py
+python scripts/run_broadcast_stills_benchmark.py
 ```

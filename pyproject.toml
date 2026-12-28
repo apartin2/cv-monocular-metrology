@@ -29,6 +29,9 @@ foundation = [
     "fastembed>=0.3",
     "onnxruntime>=1.18",
 ]
+broadcast = [
+    "torch>=2.2",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
