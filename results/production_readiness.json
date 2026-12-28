@@ -1,0 +1,604 @@
+{
+  "total_runtime_seconds": 122.59,
+  "hardware": {
+    "unet_device": "cuda",
+    "gpu_name": "NVIDIA GeForce GTX 1660 Ti",
+    "unet_params": 125109
+  },
+  "step3_pose_guided_roi_anchoring": {
+    "model": "torchvision.models.detection.keypointrcnn_resnet50_fpn (BSD-3-Clause)",
+    "total_stills": 8,
+    "gate_exact_matches_4k": 8,
+    "gate_exact_matches_1080p": 8,
+    "measurable_stills_mean_roi_offset_4k_px": 6.09,
+    "measurable_stills_mean_roi_offset_1080p_px": 3.31,
+    "pre_impact_stills_median_roi_offset_4k_px": 27.79,
+    "pre_impact_stills_median_roi_offset_1080p_px": 12.57,
+    "eval_seconds_16_passes": 32.91,
+    "per_still": [
+      {
+        "still_id": "still_01_address_white_shirt",
+        "swing_phase": "heel_address_occluded",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9999,
+        "golfer_height_4k_px": 1870.8,
+        "expected_ball_diam_4k_px": 46.77,
+        "pose_roi_4k_xy": [
+          2574.0,
+          1992.0
+        ],
+        "manual_roi_4k_xy": [
+          2575,
+          2005
+        ],
+        "roi_offset_4k_px": 13.0,
+        "roi_offset_1080p_px": 6.2,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "clubhead_occluded",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "clubhead_occluded",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_02_address_bucket_hat",
+        "swing_phase": "heel_address_occluded",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9999,
+        "golfer_height_4k_px": 1810.7,
+        "expected_ball_diam_4k_px": 45.27,
+        "pose_roi_4k_xy": [
+          2334.0,
+          1979.4
+        ],
+        "manual_roi_4k_xy": [
+          2290,
+          2005
+        ],
+        "roi_offset_4k_px": 50.9,
+        "roi_offset_1080p_px": 26.1,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "clubhead_occluded",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "clubhead_occluded",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_03_address_pink_outfit",
+        "swing_phase": "heel_address_occluded",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9997,
+        "golfer_height_4k_px": 2129.1,
+        "expected_ball_diam_4k_px": 53.23,
+        "pose_roi_4k_xy": [
+          2334.4,
+          2270.9
+        ],
+        "manual_roi_4k_xy": [
+          2235,
+          2255
+        ],
+        "roi_offset_4k_px": 100.7,
+        "roi_offset_1080p_px": 47.5,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "empty_or_post_impact",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "empty_or_post_impact",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_04_address_lefty_white_shoes",
+        "swing_phase": "heel_address_occluded",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9999,
+        "golfer_height_4k_px": 1994.1,
+        "expected_ball_diam_4k_px": 49.85,
+        "pose_roi_4k_xy": [
+          1205.0,
+          2063.4
+        ],
+        "manual_roi_4k_xy": [
+          1185,
+          2085
+        ],
+        "roi_offset_4k_px": 29.4,
+        "roi_offset_1080p_px": 12.6,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "clubhead_occluded",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "clubhead_occluded",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_05_address_blue_polo_dtl",
+        "swing_phase": "heel_address_occluded",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9998,
+        "golfer_height_4k_px": 2114.5,
+        "expected_ball_diam_4k_px": 52.86,
+        "pose_roi_4k_xy": [
+          2851.0,
+          2176.8
+        ],
+        "manual_roi_4k_xy": [
+          2830,
+          2195
+        ],
+        "roi_offset_4k_px": 27.8,
+        "roi_offset_1080p_px": 13.2,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "clubhead_occluded",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "clubhead_occluded",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "swing_phase": "takeaway_unobstructed",
+        "tee_measurable": true,
+        "pose_score_4k": 0.9999,
+        "golfer_height_4k_px": 1749.2,
+        "expected_ball_diam_4k_px": 43.73,
+        "pose_roi_4k_xy": [
+          2026.0,
+          1919.7
+        ],
+        "manual_roi_4k_xy": [
+          2029,
+          1926
+        ],
+        "roi_offset_4k_px": 7.0,
+        "roi_offset_1080p_px": 3.5,
+        "gate_4k_accepted": true,
+        "gate_4k_phase": "unobstructed_teed_ball",
+        "gate_1080p_accepted": true,
+        "gate_1080p_phase": "unobstructed_teed_ball",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "swing_phase": "backswing_unobstructed",
+        "tee_measurable": true,
+        "pose_score_4k": 0.9997,
+        "golfer_height_4k_px": 1590.6,
+        "expected_ball_diam_4k_px": 39.77,
+        "pose_roi_4k_xy": [
+          2450.0,
+          1956.9
+        ],
+        "manual_roi_4k_xy": [
+          2449,
+          1962
+        ],
+        "roi_offset_4k_px": 5.2,
+        "roi_offset_1080p_px": 3.1,
+        "gate_4k_accepted": true,
+        "gate_4k_phase": "unobstructed_teed_ball",
+        "gate_1080p_accepted": true,
+        "gate_1080p_phase": "unobstructed_teed_ball",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      },
+      {
+        "still_id": "still_08_tour_ernie_els_tee",
+        "swing_phase": "post_impact_empty",
+        "tee_measurable": false,
+        "pose_score_4k": 0.9993,
+        "golfer_height_4k_px": 2103.8,
+        "expected_ball_diam_4k_px": 52.6,
+        "pose_roi_4k_xy": [
+          937.0,
+          1964.7
+        ],
+        "manual_roi_4k_xy": [
+          2005,
+          2260
+        ],
+        "roi_offset_4k_px": 1108.1,
+        "roi_offset_1080p_px": 554.6,
+        "gate_4k_accepted": false,
+        "gate_4k_phase": "clubhead_occluded",
+        "gate_1080p_accepted": false,
+        "gate_1080p_phase": "clubhead_occluded",
+        "gate_matches_truth_4k": true,
+        "gate_matches_truth_1080p": true
+      }
+    ]
+  },
+  "step4_uncertainty_abstention_and_shot_coverage": {
+    "tta_members": 8,
+    "tta_ms_per_patch_gpu": 8.256,
+    "val_median_heatmap_entropy": 4.1055,
+    "uncertainty_score_note": "Composite uncertainty = TTA sigma_in + 0.025*max(0, heatmap_entropy - val_median_entropy) + 0.015*kp_dispersion_px; guards against confident collapse to 0 under severe blur/occlusion.",
+    "conformal_calibration_val120": {
+      "alpha": 0.1,
+      "target_coverage": 0.9,
+      "sigma_floor_in": 0.015,
+      "q_hat": 4.835221240117024,
+      "n_cal": 120
+    },
+    "conformal_test360_overall": {
+      "target_coverage": 0.9,
+      "empirical_coverage": 0.825,
+      "q_hat": 4.8352,
+      "mean_half_width_in": 0.0858,
+      "mean_half_width_mm": 2.18,
+      "n_test": 360
+    },
+    "frame_risk_coverage_test360_overall": {
+      "full_coverage_mae_mm": 1.31,
+      "mae_at_35pct_coverage_mm": 1.047,
+      "mae_at_50pct_coverage_mm": 1.046,
+      "coverage_at_2_54mm_budget": 1.0,
+      "aurc_mm": 1.051,
+      "oracle_aurc_mm": 0.518,
+      "e_aurc_mm": 0.534
+    },
+    "frame_risk_coverage_by_tier": {
+      "4K": {
+        "full_coverage_mae_mm": 0.99,
+        "mae_at_35pct_coverage_mm": 0.859,
+        "mae_at_50pct_coverage_mm": 0.952,
+        "coverage_at_2_54mm_budget": 1.0,
+        "aurc_mm": 0.951,
+        "oracle_aurc_mm": 0.429,
+        "e_aurc_mm": 0.522,
+        "err_uncertainty_pearson_r": 0.177,
+        "conformal_90_empirical_coverage": 0.8917,
+        "conformal_90_mean_hw_mm": 1.93
+      },
+      "1080p": {
+        "full_coverage_mae_mm": 1.097,
+        "mae_at_35pct_coverage_mm": 1.156,
+        "mae_at_50pct_coverage_mm": 1.074,
+        "coverage_at_2_54mm_budget": 1.0,
+        "aurc_mm": 1.091,
+        "oracle_aurc_mm": 0.511,
+        "e_aurc_mm": 0.58,
+        "err_uncertainty_pearson_r": 0.036,
+        "conformal_90_empirical_coverage": 0.8333,
+        "conformal_90_mean_hw_mm": 1.98
+      },
+      "720p": {
+        "full_coverage_mae_mm": 1.842,
+        "mae_at_35pct_coverage_mm": 1.167,
+        "mae_at_50pct_coverage_mm": 1.318,
+        "coverage_at_2_54mm_budget": 1.0,
+        "aurc_mm": 1.224,
+        "oracle_aurc_mm": 0.66,
+        "e_aurc_mm": 0.564,
+        "err_uncertainty_pearson_r": 0.698,
+        "conformal_90_empirical_coverage": 0.75,
+        "conformal_90_mean_hw_mm": 2.62
+      }
+    },
+    "shot_level_aggregation_60shots_12frames": {
+      "n_shots": 60,
+      "frames_per_shot": 12,
+      "clean_shots": 48,
+      "degraded_stress_shots": 12,
+      "threshold_sweep": [
+        {
+          "max_composite_score": 0.0115,
+          "shot_coverage": 0.25,
+          "n_accepted_shots": 15,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.027,
+          "shot_p95_mm": 2.397,
+          "single_frame_matched_mae_mm": 1.131
+        },
+        {
+          "max_composite_score": 0.0123,
+          "shot_coverage": 0.35,
+          "n_accepted_shots": 21,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.076,
+          "shot_p95_mm": 2.002,
+          "single_frame_matched_mae_mm": 1.196
+        },
+        {
+          "max_composite_score": 0.0137,
+          "shot_coverage": 0.5,
+          "n_accepted_shots": 30,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.033,
+          "shot_p95_mm": 2.153,
+          "single_frame_matched_mae_mm": 1.216
+        },
+        {
+          "max_composite_score": 0.0187,
+          "shot_coverage": 0.65,
+          "n_accepted_shots": 39,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.062,
+          "shot_p95_mm": 2.498,
+          "single_frame_matched_mae_mm": 1.364
+        },
+        {
+          "max_composite_score": 0.0302,
+          "shot_coverage": 0.75,
+          "n_accepted_shots": 45,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.201,
+          "shot_p95_mm": 2.74,
+          "single_frame_matched_mae_mm": 1.464
+        },
+        {
+          "max_composite_score": 0.0472,
+          "shot_coverage": 0.8,
+          "n_accepted_shots": 48,
+          "degraded_shots_accepted": 0,
+          "shot_mae_mm": 1.18,
+          "shot_p95_mm": 2.725,
+          "single_frame_matched_mae_mm": 1.468
+        },
+        {
+          "max_composite_score": 0.0624,
+          "shot_coverage": 0.85,
+          "n_accepted_shots": 51,
+          "degraded_shots_accepted": 3,
+          "shot_mae_mm": 2.561,
+          "shot_p95_mm": 8.953,
+          "single_frame_matched_mae_mm": 2.799
+        },
+        {
+          "max_composite_score": 0.1187,
+          "shot_coverage": 0.9167,
+          "n_accepted_shots": 55,
+          "degraded_shots_accepted": 7,
+          "shot_mae_mm": 3.475,
+          "shot_p95_mm": 15.129,
+          "single_frame_matched_mae_mm": 3.67
+        },
+        {
+          "max_composite_score": 0.1584,
+          "shot_coverage": 0.9833,
+          "n_accepted_shots": 59,
+          "degraded_shots_accepted": 11,
+          "shot_mae_mm": 4.291,
+          "shot_p95_mm": 21.241,
+          "single_frame_matched_mae_mm": 4.731
+        },
+        {
+          "max_composite_score": 5.0,
+          "shot_coverage": 1.0,
+          "n_accepted_shots": 60,
+          "degraded_shots_accepted": 12,
+          "shot_mae_mm": 4.796,
+          "shot_p95_mm": 24.92,
+          "single_frame_matched_mae_mm": 4.751
+        }
+      ],
+      "recommended_operating_point": {
+        "max_composite_score": 0.0472,
+        "shot_coverage": 0.8,
+        "n_accepted_shots": 48,
+        "degraded_shots_accepted": 0,
+        "shot_mae_mm": 1.18,
+        "shot_p95_mm": 2.725,
+        "single_frame_matched_mae_mm": 1.468
+      }
+    },
+    "illustrative_broadcast_coverage_funnel": {
+      "note": "Upstream stages (shown, usable angle/phase, min resolution) are illustrative broadcast assumptions; only p_model_accepts is measured by this benchmark.",
+      "p_shot_shown": 0.7,
+      "p_usable_angle_and_phase": 0.65,
+      "p_min_ball_resolution": 0.7,
+      "p_model_accepts": 0.8,
+      "end_to_end_coverage": 0.2548
+    }
+  },
+  "step5_camera_tilt_and_label_provenance": {
+    "synthetic_pinhole_recovery": [
+      {
+        "true_elevation_deg": 5.0,
+        "uncorrected_apparent_height_in": 1.4943,
+        "theta_from_geometry_deg": 5.0,
+        "theta_from_ellipse_deg": 5.0,
+        "theta_from_horizon_deg": 5.0,
+        "recovered_height_in": 1.5
+      },
+      {
+        "true_elevation_deg": 15.0,
+        "uncorrected_apparent_height_in": 1.4489,
+        "theta_from_geometry_deg": 15.0,
+        "theta_from_ellipse_deg": 15.0,
+        "theta_from_horizon_deg": 15.0,
+        "recovered_height_in": 1.5
+      },
+      {
+        "true_elevation_deg": 25.0,
+        "uncorrected_apparent_height_in": 1.3595,
+        "theta_from_geometry_deg": 25.0,
+        "theta_from_ellipse_deg": 25.0,
+        "theta_from_horizon_deg": 25.0,
+        "recovered_height_in": 1.5
+      }
+    ],
+    "foreshortening_sensitivity_1_5in_tee": [
+      {
+        "elevation_deg": 0.0,
+        "cos_theta": 1.0,
+        "uncorrected_rel_bias_pct": 0.0,
+        "uncorrected_error_in": -0.0,
+        "uncorrected_error_mm": -0.0,
+        "residual_err_per_sigma_in": 0.0,
+        "residual_err_per_sigma_mm": 0.0,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 5.0,
+        "cos_theta": 0.99619,
+        "uncorrected_rel_bias_pct": 0.38,
+        "uncorrected_error_in": -0.0057,
+        "uncorrected_error_mm": -0.14,
+        "residual_err_per_sigma_in": 0.0069,
+        "residual_err_per_sigma_mm": 0.17,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 10.0,
+        "cos_theta": 0.98481,
+        "uncorrected_rel_bias_pct": 1.52,
+        "uncorrected_error_in": -0.0228,
+        "uncorrected_error_mm": -0.58,
+        "residual_err_per_sigma_in": 0.0138,
+        "residual_err_per_sigma_mm": 0.35,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 15.0,
+        "cos_theta": 0.96593,
+        "uncorrected_rel_bias_pct": 3.41,
+        "uncorrected_error_in": -0.0511,
+        "uncorrected_error_mm": -1.3,
+        "residual_err_per_sigma_in": 0.021,
+        "residual_err_per_sigma_mm": 0.53,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 20.0,
+        "cos_theta": 0.93969,
+        "uncorrected_rel_bias_pct": 6.03,
+        "uncorrected_error_in": -0.0905,
+        "uncorrected_error_mm": -2.3,
+        "residual_err_per_sigma_in": 0.0286,
+        "residual_err_per_sigma_mm": 0.73,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 25.0,
+        "cos_theta": 0.90631,
+        "uncorrected_rel_bias_pct": 9.37,
+        "uncorrected_error_in": -0.1405,
+        "uncorrected_error_mm": -3.57,
+        "residual_err_per_sigma_in": 0.0366,
+        "residual_err_per_sigma_mm": 0.93,
+        "sigma_theta_deg": 3.0
+      },
+      {
+        "elevation_deg": 30.0,
+        "cos_theta": 0.86603,
+        "uncorrected_rel_bias_pct": 13.4,
+        "uncorrected_error_in": -0.201,
+        "uncorrected_error_mm": -5.1,
+        "residual_err_per_sigma_in": 0.0453,
+        "residual_err_per_sigma_mm": 1.15,
+        "sigma_theta_deg": 3.0
+      }
+    ],
+    "exif_focal_lengths": [
+      {
+        "still_id": "still_01_address_white_shirt",
+        "camera": "NIKON Z 6",
+        "focal_length_35mm_eq": 56.0,
+        "width_4k": 3840,
+        "estimated_focal_length_px_4k": 5973.3,
+        "horizon_caveat": "Tree-lined fairway sits above geometric horizon; do not treat treeline as 0-deg horizon."
+      },
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "camera": "NIKON Z 6",
+        "focal_length_35mm_eq": 70.0,
+        "width_4k": 3840,
+        "estimated_focal_length_px_4k": 7466.7,
+        "horizon_caveat": "Dense treeline obscures true geometric horizon; use surveyed camera height/distance in production."
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "camera": "EXIF stripped on Wikimedia upload",
+        "focal_length_35mm_eq": null,
+        "width_4k": 3204,
+        "estimated_focal_length_px_4k": null,
+        "horizon_caveat": "No EXIF metadata; zoom/focal length unknown without lens telemetry."
+      },
+      {
+        "still_id": "still_08_tour_ernie_els_tee",
+        "camera": "NIKON D300",
+        "focal_length_35mm_eq": 217.0,
+        "width_4k": 3840,
+        "estimated_focal_length_px_4k": 23146.7,
+        "horizon_caveat": "Telephoto compression with spectators/trees behind tee box; true horizon occluded."
+      }
+    ],
+    "real_photo_label_provenance_audit": [
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "manual_label_in": 1.66,
+        "manual_label_95ci_halfwidth_in": 0.1312,
+        "manual_label_provenance": "POST-HOC REVISED from 1.278 in to 1.660 in after viewing model prediction; disclose as non-blind.",
+        "kasa_independent_radius_4k_px": 23.8,
+        "kasa_independent_height_in": 1.2944,
+        "kasa_label_95ci_halfwidth_in": 0.1112,
+        "kasa_note": "Dark club-shaft shadow behind ball pulls radial edge outward by ~2 px (r=23.8 vs true ~21.5 px), showing why real-grass photos have ~0.15-0.35 in annotator/edge ambiguity without physical gauge ground truth.",
+        "predictions": {
+          "4K": {
+            "tta_height_in": 1.7203,
+            "tta_sigma_in": 0.0583,
+            "conformal_90_lo_in": 1.4386,
+            "conformal_90_hi_in": 2.0021,
+            "err_vs_manual_mm": 1.53,
+            "err_vs_kasa_mm": 10.82
+          },
+          "1080p": {
+            "tta_height_in": 1.4838,
+            "tta_sigma_in": 0.0958,
+            "conformal_90_lo_in": 1.0207,
+            "conformal_90_hi_in": 1.947,
+            "err_vs_manual_mm": 4.48,
+            "err_vs_kasa_mm": 4.81
+          },
+          "720p": {
+            "tta_height_in": 1.5396,
+            "tta_sigma_in": 0.1109,
+            "conformal_90_lo_in": 1.0032,
+            "conformal_90_hi_in": 2.0761,
+            "err_vs_manual_mm": 3.06,
+            "err_vs_kasa_mm": 6.23
+          }
+        }
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "manual_label_in": 1.05,
+        "manual_label_95ci_halfwidth_in": 0.1294,
+        "manual_label_provenance": "Hand-read 4K pixel annotation (r=20.0 px, tee_base=1988.5 px); matches Kasa radius within 0.05 px.",
+        "kasa_independent_radius_4k_px": 20.05,
+        "kasa_independent_height_in": 0.9786,
+        "kasa_label_95ci_halfwidth_in": 0.1283,
+        "kasa_note": "Kasa circle tightly hugs outer ball rim (r=20.05 px); honest 95% pixel-reading uncertainty is +/-0.128 in (+/-3.25 mm).",
+        "predictions": {
+          "4K": {
+            "tta_height_in": 0.9764,
+            "tta_sigma_in": 0.0064,
+            "conformal_90_lo_in": 0.9038,
+            "conformal_90_hi_in": 1.0489,
+            "err_vs_manual_mm": 1.87,
+            "err_vs_kasa_mm": 0.06
+          },
+          "1080p": {
+            "tta_height_in": 0.9605,
+            "tta_sigma_in": 0.0083,
+            "conformal_90_lo_in": 0.888,
+            "conformal_90_hi_in": 1.033,
+            "err_vs_manual_mm": 2.27,
+            "err_vs_kasa_mm": 0.46
+          },
+          "720p": {
+            "tta_height_in": 1.0123,
+            "tta_sigma_in": 0.0153,
+            "conformal_90_lo_in": 0.9381,
+            "conformal_90_hi_in": 1.0864,
+            "err_vs_manual_mm": 0.96,
+            "err_vs_kasa_mm": 0.85
+          }
+        }
+      }
+    ]
+  }
+}
