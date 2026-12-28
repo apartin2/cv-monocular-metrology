@@ -21,6 +21,7 @@ from cv_metrology.broadcast_stills import (
     GolferStillRecord,
     PhaseGateDecision,
     TeedBallPatchSample,
+    apply_environmental_effects,
     apply_metrology_safe_broadcast_distortion,
     apply_naive_non_isotropic_augmentation,
     evaluate_address_phase_gate,
@@ -46,6 +47,7 @@ from cv_metrology.pose_anchor import (
     estimate_takeaway_window,
     expected_ball_diam_from_golfer,
     find_ball_roi_from_pose,
+    find_ball_roi_lighting_invariant,
     pose_to_ground_search_region,
     select_primary_golfer,
 )
@@ -64,6 +66,7 @@ from cv_metrology.uncertainty import (
     fit_split_conformal,
     predict_with_tta_uncertainty,
     risk_at_coverage,
+    stabilize_roi_centers_phase_corr,
 )
 
 __all__ = [
@@ -86,6 +89,7 @@ __all__ = [
     "extract_kinematic_address_roi",
     "evaluate_address_phase_gate",
     "render_counterfactual_on_real_turf",
+    "apply_environmental_effects",
     "apply_metrology_safe_broadcast_distortion",
     "apply_naive_non_isotropic_augmentation",
     "keypoints_to_height_in",
@@ -95,6 +99,7 @@ __all__ = [
     "expected_ball_diam_from_golfer",
     "pose_to_ground_search_region",
     "find_ball_roi_from_pose",
+    "find_ball_roi_lighting_invariant",
     "estimate_takeaway_window",
     "detect_golfer_pose",
     "UncertaintyPrediction",
@@ -111,6 +116,7 @@ __all__ = [
     "coverage_at_risk_budget",
     "composite_uncertainty_score",
     "aggregate_shot_predictions",
+    "stabilize_roi_centers_phase_corr",
     "TiltSensitivityRow",
     "elevation_from_geometry",
     "elevation_from_ground_ellipse",

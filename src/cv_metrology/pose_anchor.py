@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Optional
+from typing import Callable, Optional
 
 import cv2
 import numpy as np
@@ -175,11 +175,26 @@ def find_ball_roi_from_pose(
     full_bgr: np.ndarray,
     pose: GolferPose,
     roi_size: Optional[int] = None,
+    lighting_invariant: bool = False,
+    patch_scorer: Optional[Callable[[np.ndarray], float]] = None,
 ) -> PoseROIResult:
     """
     Locate the teed-ball address ROI automatically inside the pose-derived ground search band
     (no hand-placed ROI coordinates) and run the clubhead/post-impact phase gate on it.
+
+    When `lighting_invariant=True`, replaces fixed daylight BGR thresholds (`lum >= 112`, `B >= 100`)
+    with CLAHE local-contrast normalization + scale-matched signed Difference-of-Gaussians (`|DoG|`)
+    so the candidate proposer works under golden hour (3200K), dark backlit silhouettes, wet turf,
+    and telephoto morning fog. An optional learned `patch_scorer(crop_bgr) -> score` can further
+    rank the top candidate proposals.
     """
+    if lighting_invariant:
+        return find_ball_roi_lighting_invariant(
+            full_bgr=full_bgr,
+            pose=pose,
+            roi_size=roi_size,
+            patch_scorer=patch_scorer,
+        )
     img_h, img_w = full_bgr.shape[:2]
     H = pose.bbox_height
     exp_d, min_d, max_d = expected_ball_diam_from_golfer(H)
@@ -294,6 +309,159 @@ def find_ball_roi_from_pose(
         expected_ball_diam_px=round(exp_d, 2),
         candidate_diam_px=round(best_diam, 2),
         candidate_inscribed_ratio=round(best_inscribed_ratio, 4),
+        gate_decision=gate,
+        golfer_pose=pose,
+    )
+
+
+def find_ball_roi_lighting_invariant(
+    full_bgr: np.ndarray,
+    pose: GolferPose,
+    roi_size: Optional[int] = None,
+    patch_scorer: Optional[Callable[[np.ndarray], float]] = None,
+    top_k_proposals: int = 8,
+) -> PoseROIResult:
+    """
+    Lighting- and weather-invariant ball ROI proposer inside the pose-derived ground band.
+
+    Uses CLAHE luminance normalization + multi-scale `|DoG|` matched to `expected_ball_diam_from_golfer(H)`:
+    - Positive DoG fires on bright balls under daylight, warm 3200K golden hour, or hazy fog.
+    - Negative DoG fires on dark backlit silhouette balls against sunlit grass.
+    An optional learned `patch_scorer(crop_bgr) -> float` (probability in `[0, 1]`) reranks the
+    top proposals without relying on hardcoded white-balance thresholds.
+    """
+    img_h, img_w = full_bgr.shape[:2]
+    H = pose.bbox_height
+    exp_d, min_d, max_d = expected_ball_diam_from_golfer(H)
+    if roi_size is None:
+        roi_size = max(96, int(round(exp_d * 4.0)))
+
+    band_xyxy, shoe_exclusions, fallback_xy = pose_to_ground_search_region(pose, (img_h, img_w))
+    x0, y0, x1, y1 = band_xyxy
+    band = full_bgr[y0:y1, x0:x1]
+    bh, bw = band.shape[:2]
+
+    best_center_full: Optional[tuple[float, float]] = None
+    best_score = -1.0
+    best_diam = exp_d
+
+    if bh >= 16 and bw >= 16:
+        gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+        clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
+        norm = clahe.apply(gray).astype(np.float32)
+
+        # Circular disk-vs-annulus matched filter tuned to `exp_d` (rejects linear shadows & large USGA markers,
+        # fires strongly on BOTH bright sunlit/golden-hour/foggy spheres and dark backlit silhouette spheres)
+        rad = max(3.0, 0.5 * exp_d)
+        k_half = max(4, int(math.ceil(rad * 1.45)))
+        ky, kx = np.mgrid[-k_half : k_half + 1, -k_half : k_half + 1].astype(np.float32)
+        kr = np.sqrt(kx * kx + ky * ky)
+        disk = (kr <= rad * 0.92).astype(np.float32)
+        ring = ((kr >= rad * 1.15) & (kr <= rad * 1.45)).astype(np.float32)
+        kernel = disk / max(1.0, float(disk.sum())) - ring / max(1.0, float(ring.sum()))
+        # Signed contrast: positive for bright ball on turf, negative for dark backlit silhouette on bright turf
+        ball_resp = np.abs(cv2.filter2D(norm, cv2.CV_32F, kernel, borderType=cv2.BORDER_REPLICATE))
+
+        # Suppress directional straight edges (club-shaft shadow stripes) using local gradient isotropy:
+        # at a true circle center, opposing 4-quadrant ring values agree with each other
+        q_rad = max(2, int(round(rad * 1.25)))
+        padded = cv2.copyMakeBorder(norm, q_rad, q_rad, q_rad, q_rad, cv2.BORDER_REPLICATE)
+        r_up = padded[:bh, q_rad : q_rad + bw]
+        r_dn = padded[2 * q_rad : 2 * q_rad + bh, q_rad : q_rad + bw]
+        r_lt = padded[q_rad : q_rad + bh, :bw]
+        r_rt = padded[q_rad : q_rad + bh, 2 * q_rad : 2 * q_rad + bw]
+        # Contrast of center against ALL 4 surrounding directions (minimum across opposite pairs kills straight stripes!)
+        c_signed = norm - 0.25 * (r_up + r_dn + r_lt + r_rt)
+        sign_map = np.where(c_signed >= 0.0, 1.0, -1.0)
+        d_up = np.maximum(0.0, sign_map * (norm - r_up))
+        d_dn = np.maximum(0.0, sign_map * (norm - r_dn))
+        d_lt = np.maximum(0.0, sign_map * (norm - r_lt))
+        d_rt = np.maximum(0.0, sign_map * (norm - r_rt))
+        iso_contrast = np.minimum(np.minimum(d_up, d_dn), np.minimum(d_lt, d_rt))
+        dog_abs = 0.55 * ball_resp + 0.45 * iso_contrast
+
+        # Mask out shoe/leg exclusions and band edges
+        mask = np.ones((bh, bw), dtype=np.float32)
+        pad = max(4, int(round(exp_d * 0.6)))
+        mask[:pad, :] = 0.0
+        mask[max(0, bh - pad) :, :] = 0.0
+        mask[:, :pad] = 0.0
+        mask[:, max(0, bw - pad) :] = 0.0
+        for ex0, ey0, ex1, ey1 in shoe_exclusions:
+            lx0 = max(0, ex0 - x0)
+            ly0 = max(0, ey0 - y0)
+            lx1 = min(bw, ex1 - x0)
+            ly1 = min(bh, ey1 - y0)
+            if lx1 > lx0 and ly1 > ly0:
+                mask[ly0:ly1, lx0:lx1] = 0.0
+
+        # Kinematic stance spatial prior map + facing-side preference (avoids tee markers behind the golfer)
+        ank_mid_x = 0.5 * (float(pose.keypoints_xy[COCO_L_ANKLE, 0]) + float(pose.keypoints_xy[COCO_R_ANKLE, 0]))
+        ground_y = max(float(pose.keypoints_xy[COCO_L_ANKLE, 1]), float(pose.keypoints_xy[COCO_R_ANKLE, 1]))
+        facing = _estimate_facing_sign(pose)
+        yy, xx = np.mgrid[0:bh, 0:bw].astype(np.float32)
+        signed_dx_h = ((xx + x0) - ank_mid_x) / H
+        dx_h = np.abs(signed_dx_h)
+        dy_h = ((yy + y0) - ground_y) / H
+        facing_w = np.where(signed_dx_h * facing >= 0.0, 1.0, 0.25)
+        kin_prior = (
+            facing_w
+            * np.exp(-0.5 * ((dx_h - 0.68) / 0.30) ** 2)
+            * np.exp(-0.5 * ((dy_h - 0.04) / 0.075) ** 2)
+        )
+
+        resp = dog_abs * mask * kin_prior
+        # Non-maximum suppression via morphological dilation to gather top-K distinct spatial proposals
+        nms_k = max(5, int(round(exp_d * 1.4)) | 1)
+        dil = cv2.dilate(resp, np.ones((nms_k, nms_k), np.uint8))
+        peaks = np.argwhere((resp == dil) & (resp > 4.0))
+
+        proposals: list[tuple[float, float, float]] = []
+        if len(peaks) > 0:
+            peak_vals = resp[peaks[:, 0], peaks[:, 1]]
+            order = np.argsort(peak_vals)[::-1][:top_k_proposals]
+            for idx in order:
+                py, px = int(peaks[idx, 0]), int(peaks[idx, 1])
+                cand_x = float(x0 + px)
+                cand_y = float(y0 + py)
+                raw_score = float(peak_vals[idx])
+                if patch_scorer is not None:
+                    half = roi_size // 2
+                    cx_i = int(round(cand_x))
+                    cy_i = int(round(cand_y + 0.45 * exp_d))
+                    rx0 = max(0, min(img_w - roi_size, cx_i - half))
+                    ry0 = max(0, min(img_h - roi_size, cy_i - half))
+                    crop = full_bgr[ry0 : ry0 + roi_size, rx0 : rx0 + roi_size]
+                    learned_p = float(patch_scorer(crop))
+                    combined = learned_p * (0.25 + 0.75 * min(1.0, raw_score / 25.0))
+                else:
+                    combined = raw_score
+                proposals.append((combined, cand_x, cand_y))
+
+        if proposals:
+            proposals.sort(key=lambda t: t[0], reverse=True)
+            best_score, bx, by = proposals[0]
+            if best_score > 0.0:
+                best_center_full = (bx, by)
+
+    found = best_center_full is not None
+    roi_center = best_center_full if found else fallback_xy
+    gate_center = (roi_center[0], min(float(img_h - 1), roi_center[1] + 0.45 * exp_d))
+
+    gate = evaluate_address_phase_gate(
+        full_bgr,
+        gate_center,
+        roi_size=roi_size,
+        min_ball_diam_px=max(8.0, min_d),
+        max_ball_diam_px=max(32.0, max_d),
+    )
+    return PoseROIResult(
+        found_candidate=found,
+        roi_center_xy=(round(float(gate_center[0]), 1), round(float(gate_center[1]), 1)),
+        search_band_xyxy=band_xyxy,
+        expected_ball_diam_px=round(exp_d, 2),
+        candidate_diam_px=round(best_diam if found else 0.0, 2),
+        candidate_inscribed_ratio=round(gate.ball_circularity, 4),
         gate_decision=gate,
         golfer_pose=pose,
     )

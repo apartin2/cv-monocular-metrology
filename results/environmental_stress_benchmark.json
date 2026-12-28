@@ -1,0 +1,201 @@
+{
+  "total_runtime_seconds": 180.69,
+  "hardware": {
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce GTX 1660 Ti",
+    "weather_unet_params": 125654
+  },
+  "roi_lighting_invariance_1080p": {
+    "per_still_condition": [
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "condition": "daylight_native",
+        "daylight_bgr_found": true,
+        "daylight_bgr_offset_px": 3.5,
+        "daylight_bgr_locked_within_20px": true,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 3.5,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "condition": "golden_hour_3200k",
+        "daylight_bgr_found": false,
+        "daylight_bgr_offset_px": 17.8,
+        "daylight_bgr_locked_within_20px": true,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 3.5,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "condition": "backlit_silhouette",
+        "daylight_bgr_found": false,
+        "daylight_bgr_offset_px": 17.8,
+        "daylight_bgr_locked_within_20px": true,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 5.9,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_06_backswing_straw_hat",
+        "condition": "morning_fog_t040",
+        "daylight_bgr_found": true,
+        "daylight_bgr_offset_px": 3.2,
+        "daylight_bgr_locked_within_20px": true,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 3.5,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "condition": "daylight_native",
+        "daylight_bgr_found": true,
+        "daylight_bgr_offset_px": 3.1,
+        "daylight_bgr_locked_within_20px": true,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 3.1,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "condition": "golden_hour_3200k",
+        "daylight_bgr_found": false,
+        "daylight_bgr_offset_px": 127.8,
+        "daylight_bgr_locked_within_20px": false,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 3.1,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "condition": "backlit_silhouette",
+        "daylight_bgr_found": false,
+        "daylight_bgr_offset_px": 127.8,
+        "daylight_bgr_locked_within_20px": false,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 7.5,
+        "lighting_invariant_locked_within_20px": true
+      },
+      {
+        "still_id": "still_07_tour_mike_weir_us_open",
+        "condition": "morning_fog_t040",
+        "daylight_bgr_found": false,
+        "daylight_bgr_offset_px": 127.8,
+        "daylight_bgr_locked_within_20px": false,
+        "lighting_invariant_found": true,
+        "lighting_invariant_offset_px": 2.1,
+        "lighting_invariant_locked_within_20px": true
+      }
+    ],
+    "by_condition": {
+      "daylight_native": {
+        "daylight_bgr_locks": 2,
+        "lighting_invariant_locks": 2,
+        "daylight_bgr_mean_offset_px": 3.3,
+        "lighting_invariant_mean_offset_px": 3.3
+      },
+      "golden_hour_3200k": {
+        "daylight_bgr_locks": 1,
+        "lighting_invariant_locks": 2,
+        "daylight_bgr_mean_offset_px": 72.8,
+        "lighting_invariant_mean_offset_px": 3.3
+      },
+      "backlit_silhouette": {
+        "daylight_bgr_locks": 1,
+        "lighting_invariant_locks": 2,
+        "daylight_bgr_mean_offset_px": 72.8,
+        "lighting_invariant_mean_offset_px": 6.7
+      },
+      "morning_fog_t040": {
+        "daylight_bgr_locks": 1,
+        "lighting_invariant_locks": 2,
+        "daylight_bgr_mean_offset_px": 65.5,
+        "lighting_invariant_mean_offset_px": 2.8
+      }
+    }
+  },
+  "daylight_unet_1080p_slices": {
+    "daylight_clean": {
+      "mae_mm": 0.67,
+      "p95_mm": 2.15,
+      "signed_bias_mm": 0.12,
+      "mean_vis_prob": 0.7148
+    },
+    "golden_hour_shadows": {
+      "mae_mm": 17.85,
+      "p95_mm": 42.59,
+      "signed_bias_mm": -1.45,
+      "mean_vis_prob": 0.6425
+    },
+    "backlit_silhouette": {
+      "mae_mm": 28.77,
+      "p95_mm": 48.21,
+      "signed_bias_mm": -16.07,
+      "mean_vis_prob": 0.7001
+    },
+    "morning_fog_haze": {
+      "mae_mm": 3.79,
+      "p95_mm": 18.78,
+      "signed_bias_mm": -2.94,
+      "mean_vis_prob": 0.6816
+    },
+    "grass_occluded": {
+      "mae_mm": 7.53,
+      "p95_mm": 14.43,
+      "signed_bias_mm": -6.43,
+      "mean_vis_prob": 0.6634
+    }
+  },
+  "weather_hardened_unet_1080p_slices": {
+    "daylight_clean": {
+      "mae_mm": 1.03,
+      "p95_mm": 2.23,
+      "signed_bias_mm": 0.55,
+      "mean_vis_prob": 0.9247
+    },
+    "golden_hour_shadows": {
+      "mae_mm": 1.75,
+      "p95_mm": 4.82,
+      "signed_bias_mm": -0.15,
+      "mean_vis_prob": 0.8627
+    },
+    "backlit_silhouette": {
+      "mae_mm": 1.33,
+      "p95_mm": 3.55,
+      "signed_bias_mm": -0.46,
+      "mean_vis_prob": 0.9055
+    },
+    "morning_fog_haze": {
+      "mae_mm": 1.44,
+      "p95_mm": 3.68,
+      "signed_bias_mm": 0.41,
+      "mean_vis_prob": 0.8668
+    },
+    "grass_occluded": {
+      "mae_mm": 2.61,
+      "p95_mm": 8.72,
+      "signed_bias_mm": -0.12,
+      "mean_vis_prob": 0.1569
+    }
+  },
+  "grass_occlusion_visibility_gate": {
+    "vis_roc_auc": 0.9741,
+    "threshold": 0.5,
+    "clean_keep_rate": 0.9375,
+    "occluded_reject_rate": 0.85,
+    "clean_mae_mm": 1.03,
+    "occluded_ungated_mae_mm": 2.61,
+    "occluded_ungated_signed_bias_mm": -0.12,
+    "mixed_ungated_mae_mm": 1.82,
+    "mixed_gated_mae_mm": 1.33
+  },
+  "rain_and_wind_stabilization_24shots": {
+    "n_shots": 24,
+    "frames_per_shot": 12,
+    "mean_wind_sway_tracking_resid_px": 0.41,
+    "single_frame_rain_wind_mae_mm": 1.83,
+    "stabilized_12frame_mad_mae_mm": 1.4,
+    "stabilized_12frame_p95_mm": 4.1
+  }
+}

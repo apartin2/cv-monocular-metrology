@@ -410,13 +410,14 @@ def evaluate_address_phase_gate(
 
 @dataclass
 class TeedBallPatchSample:
-    """A 96x96 BGR patch with 5 sub-pixel landmarks: top, bottom, left, right, tee_base."""
+    """A 112x112 BGR patch with 5 sub-pixel landmarks: top, bottom, left, right, tee_base."""
 
-    patch_bgr: np.ndarray  # (96, 96, 3) uint8
+    patch_bgr: np.ndarray  # (112, 112, 3) uint8
     keypoints_xy: np.ndarray  # (5, 2) float32: [ball_top, ball_bot, ball_left, ball_right, tee_base]
     true_height_in: float
     tee_style: str
     resolution_tier: str
+    tee_base_visible: bool = True
 
 
 def keypoints_to_height_in(keypoints_xy: np.ndarray, elevation_deg: float = 0.0) -> float:
@@ -596,14 +597,153 @@ def apply_yuv420_h264_simulation(img_bgr: np.ndarray, jpeg_quality: int = 62) ->
     return dec if dec is not None else subsampled
 
 
+def apply_environmental_effects(
+    img_bgr: np.ndarray,
+    keypoints_xy: np.ndarray,
+    rng: np.random.Generator,
+    color_temp_k: Optional[float] = None,
+    cast_shadow: bool = False,
+    backlit: bool = False,
+    fog_transmission: Optional[float] = None,
+    rain_streaks: int = 0,
+    occlude_tee_base: bool = False,
+) -> tuple[np.ndarray, bool]:
+    """
+    Apply physically grounded outdoor lighting, weather, and tee-base grass occlusion effects
+    to a BGR patch WITHOUT altering geometric keypoint coordinates.
+
+    Designed to run *before* broadcast PSF + YUV 4:2:0 / H.264 compression so trained models
+    experience realistic hazy-compressed and shadowed-compressed sub-pixel edges.
+    Returns `(modified_bgr, tee_base_visible)`.
+    """
+    out = img_bgr.astype(np.float32).copy()
+    h, w = out.shape[:2]
+    tee_base_visible = True
+
+    # 1. Persistent foreground grass-blade occlusion over tee_base (sets tee_base_visible=False)
+    if occlude_tee_base:
+        tb_x, tb_y = float(keypoints_xy[4, 0]), float(keypoints_xy[4, 1])
+        ball_r = max(4.0, 0.5 * float(np.linalg.norm(keypoints_xy[3] - keypoints_xy[2])))
+        # Sample realistic local turf color from surrounding grass on either side of the tee base
+        sx0 = max(0, int(round(tb_x - ball_r * 1.6)))
+        sx1 = min(w, int(round(tb_x + ball_r * 1.6)))
+        sy0 = max(0, int(round(tb_y - ball_r * 0.3)))
+        sy1 = min(h, int(round(tb_y + ball_r * 0.6)))
+        turf_patch = out[sy0:sy1, sx0:sx1]
+        base_turf = (
+            np.median(turf_patch.reshape(-1, 3), axis=0)
+            if turf_patch.size > 0
+            else np.array([48.0, 128.0, 62.0], dtype=np.float32)
+        )
+        # Draw 4-7 overlapping grass blades rising 0.28R-0.62R above tee_base
+        occ_h = ball_r * float(rng.uniform(0.32, 0.68))
+        n_blades = int(rng.integers(5, 9))
+        occ_u8 = np.clip(out, 0, 255).astype(np.uint8)
+        for _ in range(n_blades):
+            bx = int(round(tb_x + float(rng.uniform(-ball_r * 0.65, ball_r * 0.65))))
+            by0 = int(round(tb_y + ball_r * 0.30))
+            by1 = int(round(tb_y - occ_h * float(rng.uniform(0.70, 1.15))))
+            bx1 = bx + int(round(float(rng.uniform(-ball_r * 0.35, ball_r * 0.35))))
+            col = np.clip(base_turf * float(rng.uniform(0.82, 1.18)), 0, 255)
+            cv2.line(
+                occ_u8,
+                (bx, by0),
+                (bx1, by1),
+                (int(col[0]), int(col[1]), int(col[2])),
+                thickness=max(2, int(round(ball_r * 0.16))),
+                lineType=cv2.LINE_AA,
+            )
+        out = occ_u8.astype(np.float32)
+        tee_base_visible = False
+
+    # 2. Directional low-sun cast shadow band (club shaft, golfer, or tree shadow crossing turf & ball)
+    if cast_shadow:
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        theta = float(rng.uniform(-0.85, 0.85))
+        nx, ny = math.cos(theta), math.sin(theta)
+        cx_s = float(rng.uniform(w * 0.20, w * 0.80))
+        cy_s = float(rng.uniform(h * 0.25, h * 0.85))
+        dist = np.abs((xx - cx_s) * nx + (yy - cy_s) * ny)
+        half_w = float(rng.uniform(h * 0.08, h * 0.22))
+        shadow_soft = np.clip((half_w - dist) / max(1.5, float(rng.uniform(2.0, 5.5))), 0.0, 1.0)
+        darken = float(rng.uniform(0.36, 0.62))
+        out *= 1.0 - darken * shadow_soft[..., None]
+
+    # 3. Backlit silhouette / low-angle rim-lighting (darkens ball face while keeping sunlit turf rim bright)
+    if backlit:
+        ball_cx = 0.5 * float(keypoints_xy[2, 0] + keypoints_xy[3, 0])
+        ball_cy = 0.5 * float(keypoints_xy[0, 1] + keypoints_xy[1, 1])
+        ball_r = max(4.0, 0.5 * float(np.linalg.norm(keypoints_xy[3] - keypoints_xy[2])))
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        r_norm = np.sqrt((xx - ball_cx) ** 2 + (yy - ball_cy) ** 2) / ball_r
+        # Interior of ball falls into shadow (0.38-0.55x) while rim and turf stay bright/warm
+        interior = np.clip((0.92 - r_norm) * 5.0, 0.0, 1.0)
+        out *= 1.0 - float(rng.uniform(0.42, 0.58)) * interior[..., None]
+        # Slight bright backlit grass boost
+        turf_boost = np.clip((r_norm - 1.05) * 4.0, 0.0, 1.0)
+        out += float(rng.uniform(10.0, 26.0)) * turf_boost[..., None]
+
+    # 4. Planckian color-temperature white-balance shift (3200K golden hour -> 7500K overcast blue)
+    if color_temp_k is not None:
+        # Approximate relative BGR gains anchored around 5500K daylight = (1.0, 1.0, 1.0)
+        t_norm = float(np.clip((color_temp_k - 5500.0) / 2300.0, -1.0, 1.0))
+        if t_norm < 0.0:
+            # Warm golden hour: boost R, slightly reduce G, strongly reduce B
+            k = -t_norm
+            gains = np.array([1.0 - 0.42 * k, 1.0 - 0.08 * k, 1.0 + 0.24 * k], dtype=np.float32)
+        else:
+            # Cool overcast / shade: boost B, reduce R
+            k = t_norm
+            gains = np.array([1.0 + 0.22 * k, 1.0 + 0.03 * k, 1.0 - 0.16 * k], dtype=np.float32)
+        out *= gains[None, None, :]
+
+    # 5. Koschmieder atmospheric fog / smog / telephoto haze veil: I = J * t + A * (1 - t)
+    if fog_transmission is not None:
+        t_val = float(np.clip(fog_transmission, 0.20, 0.98))
+        # Atmospheric veil airlight (neutral cool gray-white fog or slightly warm smog)
+        airlight = np.array(
+            [
+                float(rng.uniform(185.0, 225.0)),
+                float(rng.uniform(190.0, 228.0)),
+                float(rng.uniform(188.0, 225.0)),
+            ],
+            dtype=np.float32,
+        )
+        out = out * t_val + airlight[None, None, :] * (1.0 - t_val)
+
+    # 6. Transient falling rain streaks (thin slanted bright streaks)
+    if rain_streaks > 0:
+        rain_u8 = np.clip(out, 0, 255).astype(np.uint8)
+        angle_dx = int(round(float(rng.uniform(-12.0, 12.0))))
+        for _ in range(int(rain_streaks)):
+            rx0 = int(rng.integers(0, w))
+            ry0 = int(rng.integers(0, max(1, h // 2)))
+            length = int(rng.integers(h // 3, int(h * 0.85)))
+            rx1 = int(np.clip(rx0 + angle_dx, 0, w - 1))
+            ry1 = int(np.clip(ry0 + length, 0, h - 1))
+            overlay = rain_u8.copy()
+            val = int(rng.integers(195, 240))
+            cv2.line(overlay, (rx0, ry0), (rx1, ry1), (val, val, val), thickness=1, lineType=cv2.LINE_AA)
+            alpha = float(rng.uniform(0.32, 0.58))
+            rain_u8 = cv2.addWeighted(overlay, alpha, rain_u8, 1.0 - alpha, 0.0)
+        out = rain_u8.astype(np.float32)
+
+    return np.clip(out, 0, 255).astype(np.uint8), tee_base_visible
+
+
 def apply_metrology_safe_broadcast_distortion(
     sample: TeedBallPatchSample,
     target_tier: Literal["4K", "1080p", "720p"],
     rng: np.random.Generator,
+    env_aug: bool = False,
+    grass_occlude_prob: float = 0.0,
 ) -> TeedBallPatchSample:
     """
     Apply broadcast optical, geometric, atmospheric, and codec degradations while propagating
     keypoints analytically through every spatial warp so physical height ground truth stays exact.
+
+    When `env_aug=True`, also applies pre-codec outdoor lighting & weather shifts (3200K-7500K
+    color temperature, cast shadows, backlit silhouettes, Koschmieder fog/haze, rain streaks).
     """
     img = sample.patch_bgr.copy()
     kps = sample.keypoints_xy.copy()
@@ -653,6 +793,28 @@ def apply_metrology_safe_broadcast_distortion(
     # Recompute exact projected physical ratio after homography + shimmer
     exact_post_warp_height = keypoints_to_height_in(kps_warped)
 
+    # 2b. Optional pre-codec outdoor weather, sun-angle, and tee-base grass-occlusion effects
+    tee_vis = sample.tee_base_visible
+    if env_aug or grass_occlude_prob > 0.0:
+        do_occ = float(rng.random()) < float(grass_occlude_prob)
+        c_temp = float(rng.uniform(3200.0, 7500.0)) if (env_aug and float(rng.random()) < 0.70) else None
+        do_shadow = env_aug and (float(rng.random()) < 0.40)
+        do_backlit = env_aug and (float(rng.random()) < 0.25)
+        fog_t = float(rng.uniform(0.38, 0.82)) if (env_aug and float(rng.random()) < 0.35) else None
+        n_rain = int(rng.integers(1, 4)) if (env_aug and float(rng.random()) < 0.20) else 0
+        warped, vis_after = apply_environmental_effects(
+            warped,
+            kps_warped,
+            rng,
+            color_temp_k=c_temp,
+            cast_shadow=do_shadow,
+            backlit=do_backlit,
+            fog_transmission=fog_t,
+            rain_streaks=n_rain,
+            occlude_tee_base=do_occ,
+        )
+        tee_vis = tee_vis and vis_after
+
     # 3. Multi-scale broadcast resolution pyramid (4K -> 1080p -> 720p PSF + downsample + native upsample)
     scale_factor = {"4K": 1.0, "1080p": 0.50, "720p": 0.333}[target_tier]
     if scale_factor < 0.99:
@@ -679,6 +841,7 @@ def apply_metrology_safe_broadcast_distortion(
         true_height_in=exact_post_warp_height,
         tee_style=sample.tee_style,
         resolution_tier=target_tier,
+        tee_base_visible=tee_vis,
     )
 
 
@@ -779,7 +942,7 @@ class _ResBlock(nn.Module):
 class BroadcastKeypointUNet(nn.Module):
     """
     Compact 3-scale Residual U-Net predicting 5 sub-pixel tee/ball landmarks (`[top, bot, left, right, tee_base]`)
-    on native `96x96` crops without collapsing spatial detail via GlobalAvgPool.
+    plus an auxiliary `tee_base` visibility head (`vis_head`) for persistent grass-occlusion abstention.
     """
 
     def __init__(self, base_ch: int = 24, num_keypoints: int = 5) -> None:
@@ -791,17 +954,34 @@ class BroadcastKeypointUNet(nn.Module):
         self.dec1 = _ResBlock(base_ch * 2 + base_ch, base_ch)
         self.head = nn.Conv2d(base_ch, num_keypoints, kernel_size=1)
         self.soft_argmax = SpatialSoftArgmax2d(temperature=0.5)
+        # Auxiliary visibility branch attending around the predicted tee_base probability map
+        self.vis_head = nn.Sequential(
+            nn.Linear(base_ch * 2, base_ch),
+            nn.SiLU(),
+            nn.Linear(base_ch, 1),
+        )
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        s1 = self.enc1(x)  # (B, C, 96, 96)
-        s2 = self.enc2(F.max_pool2d(s1, 2))  # (B, 2C, 48, 48)
-        b = self.bottleneck(F.max_pool2d(s2, 2))  # (B, 4C, 24, 24)
+    def forward_with_visibility(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return `(coords, heatmap_probs, tee_base_vis_logit)` where `tee_base_vis_logit` has shape `(B,)`."""
+        s1 = self.enc1(x)
+        s2 = self.enc2(F.max_pool2d(s1, 2))
+        b = self.bottleneck(F.max_pool2d(s2, 2))
         u2 = F.interpolate(b, size=s2.shape[-2:], mode="bilinear", align_corners=False)
         d2 = self.dec2(torch.cat([u2, s2], dim=1))
         u1 = F.interpolate(d2, size=s1.shape[-2:], mode="bilinear", align_corners=False)
         d1 = self.dec1(torch.cat([u1, s1], dim=1))
         logits = self.head(d1)
-        return self.soft_argmax(logits)
+        coords, probs = self.soft_argmax(logits)
+        # Pool local d1 features weighted by the predicted tee_base (index 4) spatial map + global average
+        tb_w = probs[:, 4:5, :, :]  # (B, 1, H, W)
+        local_feat = (d1 * tb_w).sum(dim=(-2, -1))  # (B, C)
+        global_feat = d1.mean(dim=(-2, -1))  # (B, C)
+        vis_logit = self.vis_head(torch.cat([local_feat, global_feat], dim=-1)).squeeze(-1)
+        return coords, probs, vis_logit
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        coords, probs, _ = self.forward_with_visibility(x)
+        return coords, probs
 
 
 def _patch_to_tensor(patch_bgr: np.ndarray) -> torch.Tensor:
@@ -837,16 +1017,26 @@ def train_keypoint_unet(
     base_ch: int = 24,
     device: Optional[str] = None,
     seed: int = 42,
+    supervise_visibility: bool = False,
 ) -> tuple[BroadcastKeypointUNet, dict[str, float]]:
-    """Train `BroadcastKeypointUNet` with Smooth-L1 sub-pixel coordinate loss + KL Gaussian heatmap loss."""
+    """
+    Train `BroadcastKeypointUNet` with Smooth-L1 sub-pixel coordinate loss + KL Gaussian heatmap loss.
+
+    When `supervise_visibility=True`, also trains the auxiliary `vis_head` with BCE loss to detect
+    persistent grass-blade occlusion of `tee_base` (`sample.tee_base_visible`), and masks out
+    occluded `tee_base` coordinate supervision so the network does not average over hidden pegs.
+    """
     torch.manual_seed(seed)
     np.random.seed(seed)
     dev = torch.device(device if device is not None else ("cuda" if torch.cuda.is_available() else "cpu"))
 
     x_tr = torch.stack([_patch_to_tensor(s.patch_bgr) for s in train_samples])
     y_tr = torch.from_numpy(np.stack([s.keypoints_xy for s in train_samples]).astype(np.float32))
+    v_tr = torch.tensor([1.0 if s.tee_base_visible else 0.0 for s in train_samples], dtype=torch.float32)
+
     x_va = torch.stack([_patch_to_tensor(s.patch_bgr) for s in val_samples])
     y_va = torch.from_numpy(np.stack([s.keypoints_xy for s in val_samples]).astype(np.float32))
+    v_va = torch.tensor([1.0 if s.tee_base_visible else 0.0 for s in val_samples], dtype=torch.float32)
 
     model = BroadcastKeypointUNet(base_ch=base_ch, num_keypoints=5).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
@@ -866,25 +1056,45 @@ def train_keypoint_unet(
             idx = perm[start : start + batch_size]
             xb = x_tr[idx].to(dev, non_blocking=True)
             yb = y_tr[idx].to(dev, non_blocking=True)
+            vb = v_tr[idx].to(dev, non_blocking=True)
             opt.zero_grad(set_to_none=True)
-            coords, probs = model(xb)
-            coord_loss = F.smooth_l1_loss(coords, yb, beta=0.5)
-            target_hm = _gaussian_target_heatmaps(yb, h_sz, w_sz, sigma=1.75)
-            kl_loss = F.kl_div(probs.clamp_min(1e-8).log(), target_hm, reduction="batchmean")
-            loss = coord_loss + 0.35 * kl_loss
+            coords, probs, vis_logit = model.forward_with_visibility(xb)
+
+            # Weight tee_base (index 4) coordinate loss by visibility when visibility supervision is active
+            if supervise_visibility:
+                kp_weights = torch.ones((len(idx), 5, 1), device=dev, dtype=coords.dtype)
+                kp_weights[:, 4, 0] = 0.15 + 0.85 * vb
+                coord_loss = (F.smooth_l1_loss(coords, yb, beta=0.5, reduction="none") * kp_weights).mean()
+                target_hm = _gaussian_target_heatmaps(yb, h_sz, w_sz, sigma=1.75)
+                kl_loss = F.kl_div(probs.clamp_min(1e-8).log(), target_hm, reduction="batchmean")
+                vis_loss = F.binary_cross_entropy_with_logits(vis_logit, vb)
+                loss = coord_loss + 0.35 * kl_loss + 0.60 * vis_loss
+            else:
+                coord_loss = F.smooth_l1_loss(coords, yb, beta=0.5)
+                target_hm = _gaussian_target_heatmaps(yb, h_sz, w_sz, sigma=1.75)
+                kl_loss = F.kl_div(probs.clamp_min(1e-8).log(), target_hm, reduction="batchmean")
+                loss = coord_loss + 0.35 * kl_loss
             loss.backward()
             opt.step()
         sched.step()
 
         model.eval()
         val_errs: list[float] = []
+        val_cnt = 0
         with torch.no_grad():
             for v_start in range(0, n_va, batch_size):
                 xvb = x_va[v_start : v_start + batch_size].to(dev, non_blocking=True)
                 yvb = y_va[v_start : v_start + batch_size].to(dev, non_blocking=True)
-                va_coords, _ = model(xvb)
-                val_errs.append(float(torch.linalg.norm(va_coords - yvb, dim=-1).sum().item()))
-            val_px = sum(val_errs) / float(max(1, n_va * 5))
+                vvb = v_va[v_start : v_start + batch_size].to(dev, non_blocking=True)
+                va_coords, _, _ = model.forward_with_visibility(xvb)
+                if supervise_visibility and float(vvb.sum().item()) > 0:
+                    vis_mask = vvb > 0.5
+                    val_errs.append(float(torch.linalg.norm(va_coords[vis_mask] - yvb[vis_mask], dim=-1).sum().item()))
+                    val_cnt += int(vis_mask.sum().item()) * 5
+                else:
+                    val_errs.append(float(torch.linalg.norm(va_coords - yvb, dim=-1).sum().item()))
+                    val_cnt += len(xvb) * 5
+            val_px = sum(val_errs) / float(max(1, val_cnt))
             if val_px < best_val_px:
                 best_val_px = val_px
                 best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -900,6 +1110,7 @@ def train_keypoint_unet(
         "params": int(n_params),
         "best_val_kp_px": round(best_val_px, 4),
         "train_seconds": round(train_sec, 3),
+        "visibility_supervised": bool(supervise_visibility),
     }
 
 

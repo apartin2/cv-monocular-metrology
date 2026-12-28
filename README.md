@@ -176,7 +176,17 @@ To bridge the gap between a research benchmark and a licensed broadcast deployme
 
 ![Step 5 Camera Tilt Sensitivity and Real-Photo Label Uncertainty Bands](figures/15_camera_tilt_sensitivity_and_label_bands.png)
 
-> **Production deployment guide:** See **[docs/PRODUCTION_PLAYBOOK.md](docs/PRODUCTION_PLAYBOOK.md)** for a complete licensed-footage rollout spec, 5-keypoint annotation protocol, 1-day practice-facility physical-gauge calibration shoot, paired vendor bake-off protocol, and 6 questions to ask any tee-measurement vendor.
+### Environmental Hardening Addendum (Sun Position, Fog/Smog, Rain/Wind & Grass Occlusion)
+
+`scripts/run_environmental_stress_benchmark.py` stress-tests outdoor broadcast failure modes on unseen `1080p` turf and adds four targeted upgrades:
+* **Lighting-invariant ground-band ROI (`find_ball_roi_lighting_invariant`):** Replaces daylight BGR rules (`lum >= 112`, `B >= 100`) with CLAHE + circular disk-vs-annulus + 4-quadrant isotropy matching + facing-side prior, lifting real-still ROI locks under `3200K` golden hour, backlit silhouettes, and `t = 0.40` morning fog from `1/2` (`65.5–72.8 px` off) to **`2/2` (`2.8–6.7 px`)** across every condition.
+* **Weather-hardened keypoint U-Net (`env_aug=True` + `vis_tee_base` head):** Cuts `1080p` out-of-scene MAE from **`17.85 → 1.75 mm`** under `3200K` golden hour + cast shadows, **`28.77 → 1.33 mm`** under backlit silhouettes, and **`3.79 → 1.44 mm`** under pre-codec Koschmieder fog (`daylight_clean`: `1.03 mm` vs. `0.67 mm`).
+* **Persistent grass-occlusion visibility head (`vis_tee_base`):** Achieves **`ROC-AUC = 0.974`** (`85.0%` occluded rejected, `93.8%` clean kept; catches the `−6.43 mm` signed negative bias on daylight-only models).
+* **Rain streaks (`35%` frames) + wind tower sway (`±4 px`):** Sub-pixel Fourier phase-correlation ROI stabilization (`stabilize_roi_centers_phase_corr`, **`0.41 px`** tracking residual) + 12-frame MAD median cuts MAE from `1.83 → 1.40 mm`.
+
+![Environmental Stress Test and Persistent Grass Occlusion Visibility Gate](figures/16_environmental_stress_and_visibility_gate.png)
+
+> **Production deployment guide:** See **[docs/PRODUCTION_PLAYBOOK.md](docs/PRODUCTION_PLAYBOOK.md)** (including **Section 8: Environmental & Weather Addendum**) for a complete licensed-footage rollout spec, 5-keypoint annotation protocol, 1-day practice-facility physical-gauge calibration shoot, paired vendor bake-off protocol, and 6 questions to ask any tee-measurement vendor.
 
 ---
 
@@ -200,7 +210,7 @@ Every metric in this repo should be read with the following caveats in mind:
 uv venv .venv --python 3.12
 uv pip install -e ".[dev,foundation,broadcast,pose]"
 
-# 2. Run offline unit tests (20 tests: pinhole math, PR/ROC gate, video cuts/Kalman/flow, distillation, broadcast stills, pose/uncertainty/tilt)
+# 2. Run offline unit tests (24 tests: pinhole math, PR/ROC gate, video cuts/Kalman/flow, distillation, broadcast stills, pose/uncertainty/tilt, environmental stress)
 pytest -v
 
 # 3. Run benchmarks and regenerate results/ + figures/
@@ -209,4 +219,5 @@ python scripts/run_video_benchmark.py
 python scripts/run_foundation_benchmark.py
 python scripts/run_broadcast_stills_benchmark.py
 python scripts/run_production_readiness_benchmark.py
+python scripts/run_environmental_stress_benchmark.py
 ```

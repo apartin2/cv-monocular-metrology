@@ -40,6 +40,7 @@ class UncertaintyPrediction:
     heatmap_entropy: float
     mean_keypoints_xy: np.ndarray  # (5, 2)
     tta_heights_in: tuple[float, ...]
+    tee_base_visibility: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -135,7 +136,12 @@ def predict_with_tta_uncertainty(
     batch = torch.stack(tensors, dim=0).to(dev)
     model.eval()
     with torch.no_grad():
-        coords_t, probs_t = model(batch)
+        if hasattr(model, "forward_with_visibility"):
+            coords_t, probs_t, vis_logits_t = model.forward_with_visibility(batch)
+            vis_prob = float(torch.sigmoid(vis_logits_t).mean().item())
+        else:
+            coords_t, probs_t = model(batch)
+            vis_prob = 1.0
 
     coords_np = coords_t.detach().cpu().numpy().astype(np.float32)  # (M, 5, 2)
     # Shannon entropy of the unaugmented (or first) spatial probability distribution
@@ -174,6 +180,7 @@ def predict_with_tta_uncertainty(
         heatmap_entropy=heatmap_entropy,
         mean_keypoints_xy=kp_mean.astype(np.float32),
         tta_heights_in=tuple(float(v) for v in heights),
+        tee_base_visibility=vis_prob,
     )
 
 
@@ -337,19 +344,25 @@ def aggregate_shot_predictions(
     max_kp_dispersion_px: Optional[float] = None,
     max_composite_score: Optional[float] = None,
     entropy_ref: float = 2.6,
+    min_tee_base_visibility: Optional[float] = None,
 ) -> ShotAggregationResult:
     """
     Aggregate multiple frames from a single shot's takeaway window into one shot-level measurement.
 
     Steps:
-    1. Drop frames whose TTA uncertainty (`sigma_in`), heatmap entropy, keypoint dispersion,
-       or composite uncertainty score exceeds the configured gate.
+    1. Drop frames whose tee-base visibility falls below `min_tee_base_visibility` (persistent
+       grass occlusion) or whose TTA uncertainty / heatmap entropy / keypoint dispersion /
+       composite score exceeds the configured gate.
     2. Abstain at the shot level if fewer than `min_accepted_frames` pass.
     3. Apply MAD outlier trimming on surviving frame heights and return the median.
     """
     n_total = len(frame_preds)
+    n_occluded = 0
     accepted: list[UncertaintyPrediction] = []
     for fp in frame_preds:
+        if min_tee_base_visibility is not None and fp.tee_base_visibility < min_tee_base_visibility:
+            n_occluded += 1
+            continue
         if fp.sigma_in > max_sigma_in:
             continue
         if max_heatmap_entropy is not None and fp.heatmap_entropy > max_heatmap_entropy:
@@ -361,6 +374,11 @@ def aggregate_shot_predictions(
         accepted.append(fp)
     n_acc = len(accepted)
     if n_acc < min_accepted_frames:
+        reason = (
+            f"tee_base_occluded_{n_occluded}_of_{n_total}_frames"
+            if (min_tee_base_visibility is not None and n_occluded > n_total - min_accepted_frames)
+            else f"only_{n_acc}_of_{min_accepted_frames}_confident_frames"
+        )
         return ShotAggregationResult(
             accepted=False,
             height_in=None,
@@ -369,7 +387,7 @@ def aggregate_shot_predictions(
             n_used_after_mad=0,
             median_tta_sigma_in=float(np.median([fp.sigma_in for fp in frame_preds])) if n_total else 0.0,
             interframe_std_in=0.0,
-            abstain_reason=f"only_{n_acc}_of_{min_accepted_frames}_confident_frames",
+            abstain_reason=reason,
         )
 
     hs = np.asarray([fp.height_in for fp in accepted], dtype=np.float64)
@@ -395,3 +413,50 @@ def aggregate_shot_predictions(
         interframe_std_in=float(np.std(hs, ddof=1)) if len(hs) > 1 else 0.0,
         abstain_reason=None,
     )
+
+
+def stabilize_roi_centers_phase_corr(
+    frames_bgr: Sequence[np.ndarray],
+    init_center_xy: tuple[float, float],
+    search_window_px: int = 160,
+    max_step_px: float = 12.0,
+) -> list[tuple[float, float]]:
+    """
+    Track sub-pixel camera-tower wind sway across a shot's takeaway window via Hann-windowed
+    Fourier phase correlation on a local turf patch around `init_center_xy`.
+
+    Unlike assuming a fixed pixel coordinate across all 12-25 takeaway frames, this keeps the
+    stationary teed ball centered in the native `112x112` crop even under telephoto wind jitter,
+    haze, or warm twilight lighting.
+    """
+    if len(frames_bgr) == 0:
+        return []
+    centers: list[tuple[float, float]] = [(float(init_center_xy[0]), float(init_center_xy[1]))]
+    if len(frames_bgr) == 1:
+        return centers
+
+    h, w = frames_bgr[0].shape[:2]
+    win = min(search_window_px, h - 2, w - 2)
+    half = win // 2
+    hann = cv2.createHanningWindow((win, win), cv2.CV_32F)
+
+    def _crop_gray(img: np.ndarray, cx: float, cy: float) -> np.ndarray:
+        x0 = max(0, min(w - win, int(round(cx)) - half))
+        y0 = max(0, min(h - win, int(round(cy)) - half))
+        gray = cv2.cvtColor(img[y0 : y0 + win, x0 : x0 + win], cv2.COLOR_BGR2GRAY).astype(np.float32)
+        gray -= float(np.mean(gray))
+        return gray
+
+    ref_cx, ref_cy = centers[0]
+    ref_patch = _crop_gray(frames_bgr[0], ref_cx, ref_cy)
+    cur_cx, cur_cy = ref_cx, ref_cy
+
+    for frame in frames_bgr[1:]:
+        cur_patch = _crop_gray(frame, cur_cx, cur_cy)
+        (shift_x, shift_y), response = cv2.phaseCorrelate(ref_patch, cur_patch, hann)
+        # phaseCorrelate(src1, src2) returns the translation (dx, dy) of src2 relative to src1
+        if response >= 0.08 and math.hypot(shift_x, shift_y) <= max_step_px:
+            cur_cx = float(np.clip(cur_cx + shift_x, half, w - half))
+            cur_cy = float(np.clip(cur_cy + shift_y, half, h - half))
+        centers.append((cur_cx, cur_cy))
+    return centers

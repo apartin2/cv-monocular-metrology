@@ -136,3 +136,44 @@ Run both the vendor output and your internal pipeline on the **exact same 200–
 * **Week 2:** Fine-tune `BroadcastKeypointUNet` with `apply_metrology_safe_broadcast_distortion` on strictly tournament/camera-disjoint splits; calibrate split-conformal 90% intervals on validation shots.
 * **Week 3:** Wire up per-camera tilt metadata (`camera_tilt.py`) + takeaway-window multi-frame aggregation (`pose_anchor.py` + `uncertainty.py`); run full risk-coverage curve audit.
 * **Week 4:** Run the paired `Vendor vs. Internal` evaluation on the shared 200–500 shot test set; lock operating abstention threshold (`max_sigma_in`, `min_accepted_frames`) to hit your product error budget.
+
+---
+
+## 8. Addendum: Time of Day, Weather, Fog/Smog & Occlusion Hardening
+
+Outdoor tournament golf spans early-morning fog (`~6:45 AM`), harsh midday overhead sun, rain squalls with tower wind sway, and late-afternoon golden-hour backlight (`~3200K`). This addendum explains **what modern CV (2025–2026) actually solves**, **what physics still makes unsolvable**, and **how our codebase handles each condition** (verified in `scripts/run_environmental_stress_benchmark.py` and `results/environmental_stress_benchmark.json`).
+
+### 8.1 What Modern CV Solved vs. Hard Physical Limits
+
+* **Solved / Dramatically Improved:**
+  * *Macro localization in poor weather:* Modern pretrained pose/foundation models reliably locate the golfer, ankles, and wrist takeaway tracks even in fog, twilight, rain, or backlit silhouettes.
+  * *Photometric invariance inside the local ROI:* A learned spatial keypoint U-Net trained with physically grounded weather/lighting augmentations (`env_aug=True`) generalizes across `3200K` golden hour, cast shadows, backlight, and telephoto haze—where classical color rules (`HSV`, `R - G`) and daylight-only models completely collapse.
+* **NOT Solved (Physics & Information-Theoretic Limits):**
+  * *Persistent tee-base occlusion (tall grass blades, divot lip, puddle, foreground tee marker):* No model can see blocked photons without hallucinating the dataset mean. Persistent occlusion **must be detected and abstained** via a dedicated visibility head (`vis_tee_base`), never inpainted.
+  * *Sub-pixel SNR collapse under dense fog + H.264 compression:* Long telephoto lenses (`20–60 m` path length) lose edge contrast exponentially via Koschmieder's law (`I = J · t + A · (1 - t)`), and broadcast `YUV 4:2:0` encoders quantize low-contrast `2 px` tees first. Once SNR collapses, abstain via `composite_uncertainty_score` (`heatmap_entropy` + TTA `sigma`).
+
+### 8.2 Condition-by-Condition Engineering Guide & Measured Impact
+
+All numbers below come from `results/environmental_stress_benchmark.json` (strictly out-of-scene unseen Torrey Pines / course turf at `1080p`):
+
+| Environmental Condition | Why Naive / Daylight CV Fails | Production Fix in This Repo | Measured Benchmark Impact (`1080p`) |
+|---|---|---|---|
+| **Golden Hour (`3200K`) & Cast Shadows** | Blue channel collapses (`B < 100`), breaking daylight white-ball heuristics; sharp cast shadows create fake "double-tee" edges | `find_ball_roi_lighting_invariant` (CLAHE + circular disk-vs-annulus + 4-quadrant isotropy filter) + `apply_environmental_effects(color_temp_k, cast_shadow=True)` | ROI locks: **`1/2 (72.8 px) → 2/2 (3.3 px)`**; UNet MAE: **`17.85 mm → 1.75 mm`** (`10.2×` cut) |
+| **Backlit Silhouette** | Ball interior turns dark gray against bright sunlit grass, inverting normal white-on-green polarity | Signed-magnitude circular matched filter (fires on dark *or* bright balls) + `backlit=True` training aug + horizontal chord (`0.75 * horiz`) | ROI locks: **`1/2 (72.8 px) → 2/2 (6.7 px)`**; UNet MAE: **`28.77 mm → 1.33 mm`** (`21.6×` cut) |
+| **Morning Fog / Smog / Telephoto Haze** | Koschmieder airlight veil flattens contrast *before* H.264 block quantization smears thin tees | Pre-codec `fog_transmission` augmentation (do **not** run upstream dehazing!) + `heatmap_entropy` abstention when contrast collapses | ROI locks: **`1/2 (65.5 px) → 2/2 (2.8 px)`**; UNet MAE: **`3.79 mm → 1.44 mm`** (`2.6×` cut) |
+| **Rain Streaks & Wind Tower Sway** | Rain streaks occlude `1–2` frames; `400 mm` tower sway shifts static crops `±2–5 px/frame` | `stabilize_roi_centers_phase_corr` (sub-pixel Fourier phase correlation) + 12-frame MAD-trimmed median (`aggregate_shot_predictions`); skip single-frame deraining | Wind track residual: **`0.41 px`**; Rain+wind MAE: **`1.83 mm → 1.40 mm`** |
+| **Persistent Tall Grass on `tee_base`** | Grass hides peg-soil contact (`1:1` negative bias: **`−6.43 mm` signed bias**, `7.53 mm` MAE on daylight UNet!) | Auxiliary **`vis_tee_base` visibility head** (`BroadcastKeypointUNet.forward_with_visibility`) supervised by `grass_ambiguity_flag` + `min_tee_base_visibility=0.50` gate | Visibility **`ROC-AUC = 0.974`** (`85.0%` occluded rejected, `93.8%` clean kept; mixed MAE `1.82 → 1.33 mm`) |
+
+> **Critical anti-pattern — Do NOT run upstream AI restoration (dehazing, deraining, or super-resolution) before metrology:** Dehazing amplifies H.264 block boundaries, deraining networks frequently erase thin vertical tees (which look geometrically identical to vertical rain streaks), and generative super-resolution hallucinates sharp edges at the wrong sub-pixel location. Always train the keypoint head directly on physically degraded pre-codec frames and aggregate temporally across the `12–25` frame takeaway window.
+
+### 8.3 Stratified Weather & Time-of-Day Vendor Audit Protocol
+
+A vendor's headline `"35% coverage at <2.5 mm"` often conceals **`55%+` coverage at bright noon** and **`<10%` coverage (or silent `10+ mm` drift) during morning fog and late-afternoon shadows**. During your paired `200–500` shot bake-off (Section 6), add one mandatory stratification tag (`lighting_weather_slice`) to `shots.jsonl`:
+
+1. `midday_clear` (`10:00–15:00`, direct sun, clear air)
+2. `low_sun_shadow_or_backlit` (early morning / late afternoon low sun, long cast shadows across tee box)
+3. `overcast_or_haze` (flat clouds, morning fog, telephoto smog/humidity)
+4. `rain_or_high_wind` (precipitation streaks, wet glossy turf, visible tower sway)
+
+Require **coverage, intersection MAE, P95, and signed bias** separately for each slice. In your 1-day practice-facility physical-gauge shoot (Section 4), split your `100–200` swings across at least **two time-of-day blocks** (e.g., `7:30 AM` low sun/dew + `12:30 PM` overhead sun) so both calibration and conformal intervals cover real illumination shift.
+
